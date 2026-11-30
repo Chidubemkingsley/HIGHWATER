@@ -14,7 +14,18 @@ Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold 
 
 **Evidence box:** `backtest/` ships a real ~83-minute Unichain smoke tape and an offline re-pricing suite with a 5% pool-liquidity share and a published random-range null. It is a smoke test, **not** evidence of curation skill; see [`backtest/report.txt`](backtest/report.txt). A 7-day archive tape is required before any skill claim.
 
-**Honesty box:** unaudited research MVP. All scoreboards below are local Foundry against a test `PoolManager` (plus pure math). `HighwaterForkSmoke` — if you set `BASE_RPC_URL` — only asserts Base’s published `PoolManager` address has bytecode. It does not deploy HIGHWATER on a fork, and nothing here is a live testnet receipt or mainnet PnL claim.
+**Honesty box:** unaudited research MVP. All scoreboards below are local Foundry against a test `PoolManager` (plus pure math). No mainnet PnL is claimed.
+
+## Live testnet deployment (Unichain Sepolia, chain 1301)
+
+| Item | Address |
+|---|---|
+| HighwaterHook v7 | `0xc04ea135d01669042fd5c8D51420044734301a00` |
+| PoolManager (canonical) | `0x00B036B58a818B1BC34d502D3fE730Db729e62AC` |
+| HighwaterKeeper | `0x4a993F6eCE900dB22623527164E98E840347cDC9` |
+| Oracle | `0xAC0a7216290Fa7445782F80628BF727b084e41e0` (**test-only spot stub**) |
+
+Deploy tx: `0x61f581f50750095d72cc2748997a27082d945f42ed790e266f46e2f395ec679d` (CREATE2 via canonical proxy). The live runtime matches this repo byte-for-byte (`HOOK_ADDRESS=0xc04e… python3 tools/verify_deployment.py` → `MATCH`, 37 immutable spans masked). Full addresses, tx hashes, pool seed state, and caveats are in [`DEPLOYMENTS.md`](DEPLOYMENTS.md). **This is a testnet demo, not production** — the oracle is manipulable and must be replaced with a two-source adapter before real funds.
 
 ---
 
