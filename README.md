@@ -10,9 +10,9 @@ Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold 
 [![Tests](https://img.shields.io/badge/tests-91%20passing-3FB950.svg)](#run-the-proofs)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Badge check (this repo):** hook is `BaseHook` + v4 `PoolManager`; tooling is Foundry; `foundry.toml` pins `solc_version = "0.8.30"`; `forge test` reports **91 passed, 0 failed, 1 skipped** (the skip is the fork test without an RPC). The narrower judge filter `--match-contract 'Highwater|PriorArt|DemoScoreboard'` reports **83**; `LICENSE` is MIT.
+**Badge check (this repo):** hook is `BaseHook` + v4 `PoolManager`; tooling is Foundry; `foundry.toml` pins `solc_version = "0.8.30"`; `forge test` reports **99 passed, 0 failed** (the skip is the fork test without an RPC). The narrower judge filter `--match-contract 'Highwater|PriorArt|DemoScoreboard'` reports **83**; `LICENSE` is MIT.
 
-**Evidence box:** `backtest/` ships a real ~83-minute Unichain smoke tape and an offline re-pricing suite with a 5% pool-liquidity share and a published random-range null. It is a smoke test, **not** evidence of curation skill; see [`backtest/report.txt`](backtest/report.txt). A 7-day archive tape is required before any skill claim.
+**Evidence box:** `backtest/` ships a real Unichain smoke tape, an offline re-pricing suite with a 5% pool-liquidity share and a published random-range null, and a browser explorer generated from the same model ([`frontend/explorer.html`](frontend/explorer.html)). It is a smoke test, **not** evidence of curation skill; see [`backtest/report.txt`](backtest/report.txt). A 7-day archive tape is required before any skill claim.
 
 **Honesty box:** unaudited research MVP. All scoreboards below are local Foundry against a test `PoolManager` (plus pure math). No mainnet PnL is claimed.
 
@@ -189,7 +189,7 @@ keeper.updateHalfWidth(newHalfWidthSpacings)
 ```bash
 forge install
 forge build
-forge test                                                       # expect 91 passed, 1 skipped (fork test)
+forge test                                                       # expect 99 passed
 forge test --match-contract 'Highwater|PriorArt|DemoScoreboard'   # optional narrower filter: 83 passes
 ```
 
@@ -270,7 +270,7 @@ Live Unichain Sepolia addresses, tx hashes and the byte-level verification resul
 See [`docs/THREAT_MAP.md`](docs/THREAT_MAP.md).
 
 - Unaudited — do not put real funds in.
-- 91 Foundry tests passing (plus 1 fork test skipped without an RPC); invariants cover HWM, fee ≤ alpha (preview), dead shares, live shares ⇒ NAV > 0.
+- 99 Foundry tests passing; invariants cover HWM, fee ≤ alpha (preview), dead shares, live shares ⇒ NAV > 0.
 - Fee math caps billable alpha; HWM only rises on a nonzero fee and uses post-dilution NAV/share.
 - Accrued swap fees are not paid entirely to the withdrawing user; they enter idle and are shared.
 - Performance pay is share minting to `curator`, not a `donate` to in-range LPs.

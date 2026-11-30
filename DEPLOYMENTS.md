@@ -156,6 +156,24 @@ The following items are known gaps, documented rather than hidden:
 
 ---
 
+## Adversarial audit cycle — round 1
+
+Method (from Hindsight): write an executable test that asserts the FIXED behaviour,
+record the failing pre-fix measurement, then apply the fix and keep the test as a
+regression. Reverting any fix makes the corresponding test fail.
+
+| ID | Severity | Finding (capability → impact) | Repro | Fix |
+|---|---|---|---|---|
+| R1 | Critical | In-band spot wick changes NAV composition before reference valuation → unearned fee. | `test/AuditRepro.t.sol::test_R1_ReferenceCompositionIgnoresSpot` | `_inventoryAtPrice(markPriceX96)` |
+| R2 | High | Permissionless settle during oracle failure rolls epoch and absorbs alpha → permanent confiscation. | `test_R2_UntrustedSettleDoesNotRoll` | `PriceUntrusted` revert, no state change |
+| R3 | High | Dust capital change resets HODL benchmark → curator alpha erased. | `test_R3_DustDepositPreservesBenchmark` | principal/pro-rata benchmark adjustment |
+| R4 | Medium | Direct token transfer inflates share price. | `test_R4_DonationDoesNotInflateNav` | internal idle accounting + sweep |
+| R5 | Medium | `previewSettle` disagreed with execution. | `test_R5_PreviewFailsClosedWithoutOracle` | same reference path |
+
+Raw → verified → survived: 5 → 5 → 5. All five have executable regressions.
+
+---
+
 ## Reproduce the security tests
 
 ```bash
@@ -164,7 +182,7 @@ forge test --match-contract HighwaterAudit -vv
 
 # Full suite
 forge test
-# expect 89 passes
+# expect 99 passes
 ```
 
 ---

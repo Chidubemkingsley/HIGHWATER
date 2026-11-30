@@ -16,5 +16,6 @@ node_modules/
 
 # Backtest fetch scratch (tape and report are committed)
 backtest/fetch.log
+backtest/fetch_big.log
 backtest/fetch_state.json
 backtest/__pycache__/

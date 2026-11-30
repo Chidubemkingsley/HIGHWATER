@@ -21,7 +21,7 @@ Public-node archive reads require a personal token; `fetch.py` therefore support
 for a provider with archive access. The committed tape's actual window and size
 are printed by `compare.py` — no claim is made beyond what it contains.
 
-Current committed tape: **1,214 real swaps / ~83 minutes**, fetched from the
+Current committed tape: **1,844 real swaps / ~1 hour**, fetched from the
 public Unichain RPC on 2026-11-26. This is a **smoke tape**, not an evidence
 grade dataset. The model assigns the curated position **5% of observed pool
 liquidity** (`POSITION_SHARE`), so it no longer credits a tiny LP with 100% of
@@ -60,3 +60,16 @@ This is a replay model, not a claim about an on-chain HIGHWATER position. It
 excludes gas, slippage, JIT, and MEV rebates; fee accrual is approximated with
 the documented in-range pro-rata rule. It is evidence about the mechanism's
 *decision rule*, not live PnL.
+
+## Browser explorer
+
+`export_explorer.py` writes `frontend/public/explorer-data.bin` and `explorer-meta.json`
+from the same tape and constants as `compare.py`. `frontend/explorer.html` loads them and
+recomputes epochs, curated-range fees, HODL alpha and the curator fee with sliders.
+Regenerate both whenever the tape or `compare.py` changes:
+
+```bash
+python3 backtest/export_explorer.py
+```
+
+`backtest/compare.py` remains the number of record.

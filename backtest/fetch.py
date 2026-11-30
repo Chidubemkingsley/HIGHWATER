@@ -23,7 +23,7 @@ RPC = os.environ.get("UNICHAIN_RPC_URL", "https://unichain-rpc.publicnode.com")
 POOL_MANAGER = "0x1f98400000000000000000000000000000000004"
 POOL_ID = "3258f413c7a88cda2fa8709a589d221a80f6574f63df5a5b6774485d8acc39d9"
 SWAP_TOPIC = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f"
-BATCH = int(os.environ.get("FETCH_BATCH", "1000"))
+BATCH = int(os.environ.get("FETCH_BATCH", "100"))  # public RPC max log range
 BLOCKS = int(os.environ.get("UNICHAIN_BLOCKS", "0"))  # 0 => days * 86_400
 OUT = os.path.join(os.path.dirname(__file__), "swaps_eth_usdc_5bp.csv.gz")
 STATE = os.path.join(os.path.dirname(__file__), "fetch_state.json")

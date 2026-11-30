@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>HIGHWATER explorer</title>
+<style>body{background:#0b0d0e;color:#edeae4;font:14px system-ui;margin:2rem}input{width:120px}.num{font-family:ui-monospace,monospace}table{border-collapse:collapse}td,th{padding:.25rem .6rem;border-bottom:1px solid #22262a;text-align:right}</style>
+</head><body>
+<h1>HIGHWATER — re-price the tape</h1>
+<p>All numbers are recomputed in your browser from the committed Unichain swap tape. Python <span class="num">backtest/compare.py</span> is the number of record.</p>
+<div>
+<label>Epoch (s) <input id="epoch" type="number" value="1800"></label>
+<label>Half-width (spacings) <input id="hw" type="number" value="5"></label>
+<label>Position share <input id="share" type="number" step="0.01" value="0.05"></label>
+<label>Perf fee bps <input id="fee" type="number" value="2000"></label>
+<button id="reset">Reset</button>
+</div>
+<div id="out"></div>
+<script>
+const STRIDE=9, Q96=2**96;
+let meta, data;
+const $=id=>document.getElementById(id);
+function sqrtAtTick(t){return Math.exp(t*Math.log(1.0001))*Q96}
+function price(s){return (s/Q96)**2}
+function amounts(sp,sa,sb,liq){[sa,sb]=sa<sb?[sa,sb]:[sb,sa];if(sp<=sa)return[liq*Q96*(sb-sa)/sb/sa,0];if(sp<sb)return[liq*Q96*(sb-sp)/sb/sp,liq*(sp-sa)/Q96];return[0,liq*(sb-sa)/Q96]}
+function nav(a0,a1,sp){return (a0*price(sp)+a1)*1e12}
+async function load(){
+ meta=await (await fetch('explorer-meta.json')).json();
+ const buf=await (await fetch('explorer-data.bin')).arrayBuffer();
+ data=new Float32Array(buf);
+ recompute();
+}
+function recompute(){
+ const epoch=+$('epoch').value||1800, hw=+$('hw').value||5, share=+$('share').value||0.05, feeBps=+$('fee').value||2000;
+ let i=0, hwm=0, totalFee=0, totalAlpha=0, epochs=0;
+ while(i<meta.n){
+  const first=i, startTs=data[i*STRIDE+5], startTick=data[i*STRIDE+2], startSqrt=data[i*STRIDE+8]*Q96;
+  const c=Math.round(startTick/meta.spacing); // spacing units, as in compare.py
+  const lo=(c-hw)*meta.spacing, hi=(c+hw)*meta.spacing;
+  let j=i; while(j<meta.n && data[j*STRIDE+5]<startTs+epoch)j++;
+  if(j-first>=2){
+   const sl=sqrtAtTick(lo), sh=sqrtAtTick(hi), sp0=startSqrt, sp1=data[(j-1)*STRIDE+8]*Q96;
+   const liq=data[first*STRIDE+3]*share, [b0,b1]=amounts(sp0,sl,sh,liq);
+   let idle=0;
+   for(let k=first;k<j;k++){
+    const o=k*STRIDE, tick=data[o+2];
+    if(tick<lo||tick>hi)continue;
+    const usd=data[o], liqR=data[o+3];
+    idle+=usd*data[o+1]*Math.min(1,liqR>0?liq/liqR:0)*1e12;
+   }
+   const [a0,a1]=amounts(sp1,sl,sh,liq);
+   const strat=nav(a0,a1,sp1)+idle, bench=nav(b0,b1,sp1), alpha=Math.max(0,strat-bench);
+   if(hwm<=0)hwm=strat;
+   const billable=Math.min(alpha,Math.max(0,strat-hwm)), fee=billable*feeBps/10000;
+   if(fee>0)hwm=Math.max(hwm,strat-fee);
+   totalFee+=fee; totalAlpha+=alpha; epochs++;
+  }
+  i=j;
+ }
+ $('out').innerHTML=`<table><tr><th>epochs</th><td>${epochs}</td></tr><tr><th>gross alpha</th><td class="num">${(totalAlpha/1e18).toFixed(2)} WAD</td></tr><tr><th>curator fee</th><td class="num">${(totalFee/1e18).toFixed(2)} WAD</td></tr></table><p>Defaults match the deployed defaults configuration. Move sliders to try to break the verdict. Python remains the number of record.</p>`;
+}
+for(const id of ['epoch','hw','share','fee'])$(id).addEventListener('input',recompute);
+$('reset').addEventListener('click',()=>{$('epoch').value=1800;$('hw').value=5;$('share').value=0.05;$('fee').value=2000;recompute()});
+load().catch(e=>{$('out').textContent='failed to load tape: '+e.message});
+</script></body></html>
