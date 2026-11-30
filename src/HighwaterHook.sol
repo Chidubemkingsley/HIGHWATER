@@ -15,7 +15,8 @@ import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
 import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
 import {FixedPoint128} from "@uniswap/v4-core/src/libraries/FixedPoint128.sol";
-import {ModifyLiquidityParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "@uniswap/v4-core/src/types/BeforeSwapDelta.sol";
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
@@ -65,6 +66,13 @@ contract HighwaterHook is BaseHook, ERC20, IUnlockCallback, ReentrancyGuardTrans
     /// @dev Hard ceiling on spot-vs-reference deviation at settlement (20%).
     uint16 public constant MAX_PRICE_DEVIATION_BPS = 2_000;
 
+    /// @dev v4 has no built-in oracle. We maintain our own per-block, jump-clamped
+    ///      observation ring buffer and derive a trailing TWAP from it.
+    uint16 private constant ORACLE_SIZE = 128;
+    int24 private constant MAX_ORACLE_JUMP_TICKS = 9_116; // Uniswap truncated-oracle cap
+    uint32 public constant MIN_ORACLE_WINDOW_SECONDS = 30;
+    uint32 public constant MAX_ORACLE_WINDOW_SECONDS = 3_600;
+
     // ─────────────────────────────────────────────────────────────────────────
     // Errors
     // ─────────────────────────────────────────────────────────────────────────
@@ -92,6 +100,7 @@ contract HighwaterHook is BaseHook, ERC20, IUnlockCallback, ReentrancyGuardTrans
     error NothingToSweep();
     error InvalidOracle();
     error PriceUntrusted();
+    error InvalidOracleWindow();
 
     // ─────────────────────────────────────────────────────────────────────────
     // Events
@@ -116,6 +125,7 @@ contract HighwaterHook is BaseHook, ERC20, IUnlockCallback, ReentrancyGuardTrans
     event UnexpectedSwept(address indexed token, address indexed to, uint256 amount);
     event PriceOracleUpdated(address indexed oldOracle, address indexed newOracle);
     event PriceDeviationUpdated(uint16 oldBps, uint16 newBps);
+    event OracleWindowUpdated(uint32 oldSeconds, uint32 newSeconds);
 
     // ─────────────────────────────────────────────────────────────────────────
     // Storage
@@ -143,6 +153,18 @@ contract HighwaterHook is BaseHook, ERC20, IUnlockCallback, ReentrancyGuardTrans
     IHighwaterOracle public priceOracle;
     /// @dev Maximum tolerated spot-vs-reference sqrt-price deviation (bps). Default 5%.
     uint16 public priceDeviationBps = 500;
+    /// @dev Trailing TWAP window; finalized observations exclude the current block.
+    uint32 public oracleWindowSeconds = 1_800;
+
+    struct Observation {
+        uint32 stamp;
+        int24 tick;
+    }
+
+    /// @dev One observation per timestamp (first swap in a block), clamped per step.
+    Observation[ORACLE_SIZE] private _observations;
+    uint16 public oracleCount;
+    uint16 public oracleHead;
 
     uint256 public epochId;
     uint256 public epochStartTimestamp;
@@ -222,7 +244,7 @@ contract HighwaterHook is BaseHook, ERC20, IUnlockCallback, ReentrancyGuardTrans
             afterAddLiquidity: false,
             beforeRemoveLiquidity: true, // gate external removes
             afterRemoveLiquidity: false,
-            beforeSwap: false,
+            beforeSwap: true, // write manipulation-resistant price observations
             afterSwap: false,
             beforeDonate: false,
             afterDonate: false,
@@ -231,6 +253,17 @@ contract HighwaterHook is BaseHook, ERC20, IUnlockCallback, ReentrancyGuardTrans
             afterAddLiquidityReturnDelta: false,
             afterRemoveLiquidityReturnDelta: false
         });
+    }
+
+    /// @dev Record the pre-swap tick once per block. Reading slot0 in beforeSwap means an
+    ///      attacker cannot move the recorded price with the swap that follows.
+    function _beforeSwap(address, PoolKey calldata, SwapParams calldata, bytes calldata)
+        internal
+        override
+        returns (bytes4, BeforeSwapDelta, uint24)
+    {
+        _observeTick();
+        return (BaseHook.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, 0);
     }
 
     function _afterInitialize(address, PoolKey calldata key, uint160, int24) internal override returns (bytes4) {
@@ -255,10 +288,10 @@ contract HighwaterHook is BaseHook, ERC20, IUnlockCallback, ReentrancyGuardTrans
 
     function _beforeAddLiquidity(address sender, PoolKey calldata key, ModifyLiquidityParams calldata, bytes calldata)
         internal
-        view
         override
         returns (bytes4)
     {
+        _observeTick();
         _requireBoundPool(key);
         // Only the hook itself may modify liquidity (via unlock).
         if (sender != address(this)) revert LiquidityOnlyViaHook();
@@ -270,7 +303,8 @@ contract HighwaterHook is BaseHook, ERC20, IUnlockCallback, ReentrancyGuardTrans
         PoolKey calldata key,
         ModifyLiquidityParams calldata,
         bytes calldata
-    ) internal view override returns (bytes4) {
+    ) internal override returns (bytes4) {
+        _observeTick();
         _requireBoundPool(key);
         if (sender != address(this)) revert LiquidityOnlyViaHook();
         return BaseHook.beforeRemoveLiquidity.selector;
@@ -594,6 +628,15 @@ contract HighwaterHook is BaseHook, ERC20, IUnlockCallback, ReentrancyGuardTrans
         emit PriceDeviationUpdated(old, newBps);
     }
 
+    function setOracleWindowSeconds(uint32 newSeconds) external onlyOwner {
+        if (newSeconds < MIN_ORACLE_WINDOW_SECONDS || newSeconds > MAX_ORACLE_WINDOW_SECONDS) {
+            revert InvalidOracleWindow();
+        }
+        uint32 old = oracleWindowSeconds;
+        oracleWindowSeconds = newSeconds;
+        emit OracleWindowUpdated(old, newSeconds);
+    }
+
     /// @notice Permissionless zero-delta `modifyLiquidity` poke: realises uncollected fees
     ///         into tracked idle without settling an epoch. Useful for keepers and tests.
     function poke() external nonReentrant {
@@ -912,20 +955,98 @@ contract HighwaterHook is BaseHook, ERC20, IUnlockCallback, ReentrancyGuardTrans
     ///      Fail-closed: missing, zero, reverting, or diverging references are untrusted.
     function _settlePrice() internal view returns (uint160 markPriceX96, bool trusted) {
         (uint160 spotX96,,,) = poolManager.getSlot0(boundId);
-        IHighwaterOracle oracle = priceOracle;
-        if (address(oracle) == address(0)) return (spotX96, false);
 
-        try oracle.getReferenceSqrtPriceX96(_poolKey) returns (uint160 referenceX96) {
-            if (referenceX96 == 0) return (spotX96, false);
-            uint256 diff = spotX96 > referenceX96
-                ? uint256(spotX96 - referenceX96)
-                : uint256(referenceX96 - spotX96);
-            // diff * BPS_DENOM <= reference * bps. Both sides fit uint256 (<= 2^174).
-            if (diff * 10_000 > uint256(referenceX96) * priceDeviationBps) return (spotX96, false);
-            return (referenceX96, true);
-        } catch {
-            return (spotX96, false);
+        // Primary: our own jump-clamped, time-weighted v4 observation oracle.
+        uint160 referenceX96 = _oracleSqrtPriceX96();
+
+        // Optional external override (e.g. a future two-source adapter).
+        if (referenceX96 == 0 && address(priceOracle) != address(0)) {
+            try priceOracle.getReferenceSqrtPriceX96(_poolKey) returns (uint160 externalRef) {
+                referenceX96 = externalRef;
+            } catch {
+                return (spotX96, false);
+            }
         }
+        if (referenceX96 == 0) return (spotX96, false);
+
+        // Deviation on PRICE, not sqrt price (Farmenta's documented metric):
+        // P = sqrtP^2 / 2^192, so compare spot^2/reference with reference.
+        uint256 impliedSpot = FullMath.mulDiv(uint256(spotX96), uint256(spotX96), uint256(referenceX96));
+        uint256 diff = impliedSpot > uint256(referenceX96)
+            ? impliedSpot - uint256(referenceX96)
+            : uint256(referenceX96) - impliedSpot;
+        if (diff * 10_000 > uint256(referenceX96) * priceDeviationBps) return (spotX96, false);
+        return (referenceX96, true);
+    }
+
+    function _observeTick() internal {
+        if (!bound) return;
+        (, int24 tick,,) = poolManager.getSlot0(boundId);
+
+        if (oracleCount == 0) {
+            _observations[0] = Observation({stamp: uint32(block.timestamp), tick: tick});
+            oracleHead = 0;
+            oracleCount = 1;
+            return;
+        }
+
+        uint16 idx = oracleHead;
+        if (_observations[idx].stamp == uint32(block.timestamp)) return; // one per block
+
+        int24 recorded = tick;
+        int24 delta = tick - _observations[idx].tick;
+        // Clamp manipulation spikes, matching Uniswap's truncated-oracle pattern.
+        if (delta > MAX_ORACLE_JUMP_TICKS) recorded = _observations[idx].tick + MAX_ORACLE_JUMP_TICKS;
+        else if (delta < -MAX_ORACLE_JUMP_TICKS) recorded = _observations[idx].tick - MAX_ORACLE_JUMP_TICKS;
+
+        idx = uint16((uint256(idx) + 1) % ORACLE_SIZE);
+        _observations[idx] = Observation({stamp: uint32(block.timestamp), tick: recorded});
+        oracleHead = idx;
+        if (oracleCount < ORACLE_SIZE) oracleCount++;
+    }
+
+    /// @notice Trailing time-weighted tick from finalized observations, or 0 if unavailable.
+    function _oracleSqrtPriceX96() internal view returns (uint160) {
+        if (oracleCount < 2) return 0;
+        uint256 end = block.timestamp > 1 ? block.timestamp - 1 : 0; // exclude current block
+        // On a young chain, use all history up to `end` rather than failing forever.
+        uint256 start = end > oracleWindowSeconds ? end - oracleWindowSeconds : 0;
+
+        uint256 first = oracleCount < ORACLE_SIZE ? 0 : (uint256(oracleHead) + 1) % ORACLE_SIZE;
+        int256 weighted;
+        uint256 weight;
+        uint256 prevStamp;
+        int24 prevTick;
+        bool havePrev;
+
+        for (uint256 i = 0; i < oracleCount; i++) {
+            Observation memory o = _observations[(first + i) % ORACLE_SIZE];
+            if (o.stamp < start || o.stamp > end) continue;
+            if (!havePrev) {
+                prevStamp = o.stamp;
+                prevTick = o.tick;
+                havePrev = true;
+                continue;
+            }
+            uint256 dt = o.stamp - prevStamp;
+            weighted += int256(prevTick) * int256(dt);
+            weight += dt;
+            prevStamp = o.stamp;
+            prevTick = o.tick;
+        }
+        if (weight == 0) return 0;
+        int24 meanTick = int24(weighted / int256(weight));
+        return TickMath.getSqrtPriceAtTick(meanTick);
+    }
+
+    /// @notice Current manipulation-resistant reference price (0 if unavailable).
+    function referenceSqrtPriceX96() external view returns (uint160) {
+        return _oracleSqrtPriceX96();
+    }
+
+    function observationAt(uint256 index) external view returns (uint32 stamp, int24 tick) {
+        Observation memory o = _observations[index];
+        return (o.stamp, o.tick);
     }
 
     function _snapshotBenchmark() internal {

@@ -38,7 +38,7 @@ contract HighwaterThreatPoCsTest is BaseTest {
         (currency0, currency1) = deployCurrencyPair();
 
         uint160 flags = uint160(
-            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
+            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG
                 | uint256(uint160(0x7A11) << 144)
         );
         bytes memory ctor = abi.encode(poolManager, address(this), curator, EPOCH, uint16(2000), true);

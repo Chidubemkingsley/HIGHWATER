@@ -73,7 +73,7 @@ contract HighwaterKeeperTest is BaseTest {
     ///      The caller may then call `hook.rebalance` to narrow it.
     function _deployFixture(int24 startTick) internal returns (Fixture memory f) {
         uint160 flags = uint160(
-            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
+            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG
                 | uint256(uint160(_flagSeed) << 144)
         );
         _flagSeed++; // unique address per fixture so deployCodeTo doesn't collide

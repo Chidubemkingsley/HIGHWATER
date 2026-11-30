@@ -43,7 +43,7 @@ contract HighwaterTest is BaseTest {
         // Permissions: afterInitialize | beforeAddLiquidity | beforeRemoveLiquidity
         // Namespace bits OR'd into the free region of the hook address (v4 flag convention).
         uint160 flags = uint160(
-            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
+            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG
                 | uint256(uint160(0xA11CE) << 144)
         );
 

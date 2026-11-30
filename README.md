@@ -20,12 +20,12 @@ Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold 
 
 | Item | Address |
 |---|---|
-| HighwaterHook v7 | `0xc04ea135d01669042fd5c8D51420044734301a00` |
+| HighwaterHook v8 | `0x87d998953C89ef5db0bfeDc720aB86f61786dA80` |
 | PoolManager (canonical) | `0x00B036B58a818B1BC34d502D3fE730Db729e62AC` |
-| HighwaterKeeper | `0x4a993F6eCE900dB22623527164E98E840347cDC9` |
-| Oracle | `0xAC0a7216290Fa7445782F80628BF727b084e41e0` (**test-only spot stub**) |
+| HighwaterKeeper | `0xA9aEe7ccA362Be628cfee1d2c5B1800E55580ff8` |
+| Oracle | hook-native TWAP; `priceOracle == address(0)` (**no external stub**) |
 
-Deploy tx: `0x61f581f50750095d72cc2748997a27082d945f42ed790e266f46e2f395ec679d` (CREATE2 via canonical proxy). The live runtime matches this repo byte-for-byte (`HOOK_ADDRESS=0xc04e… python3 tools/verify_deployment.py` → `MATCH`, 37 immutable spans masked). Full addresses, tx hashes, pool seed state, and caveats are in [`DEPLOYMENTS.md`](DEPLOYMENTS.md). **This is a testnet demo, not production** — the oracle is manipulable and must be replaced with a two-source adapter before real funds.
+Deploy tx: CREATE2 via canonical proxy. The live runtime matches this repo byte-for-byte (`HOOK_ADDRESS=0x87d9… python3 tools/verify_deployment.py` → `MATCH`, 22,683 B, 39 immutable spans masked). Full addresses, tx hashes, pool seed state, and caveats are in [`DEPLOYMENTS.md`](DEPLOYMENTS.md). **This is a testnet demo, not production** — the hook-native TWAP should be cross-checked with a second independent feed before real funds.
 
 ---
 

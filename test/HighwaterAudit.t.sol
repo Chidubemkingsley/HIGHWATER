@@ -40,7 +40,7 @@ contract HighwaterAuditTest is BaseTest {
         (currency0, currency1) = deployCurrencyPair();
 
         uint160 flags = uint160(
-            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
+            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG
                 | uint256(uint160(0xA99D) << 144)
         );
         bytes memory ctor = abi.encode(poolManager, address(this), curator, EPOCH, FEE_BPS, true);
@@ -348,7 +348,7 @@ contract HighwaterBSeriesAuditTest is BaseTest {
         (currency0, currency1) = deployCurrencyPair();
 
         uint160 flags = uint160(
-            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
+            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG
                 | uint256(uint160(0xB33F) << 144)
         );
         bytes memory ctor = abi.encode(poolManager, address(this), curator, EPOCH, FEE_BPS, true);

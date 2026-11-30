@@ -39,7 +39,7 @@ contract HighwaterP0Test is BaseTest {
 
     function _deploy() internal returns (HighwaterHook h, PoolKey memory k) {
         uint160 flags = uint160(
-            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
+            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG
                 | uint256(uint160(seed) << 144)
         );
         seed++;
@@ -217,6 +217,72 @@ contract HighwaterP0Test is BaseTest {
 
         assertGt(feeBaseline, 0, "baseline should charge a performance fee");
         assertApproxEqRel(feeWithDust, feeBaseline, 0.001e18, "dust deposit erased earned alpha");
+    }
+
+    function test_InternalTwapOverridesExternalStub() public {
+        (HighwaterHook h, PoolKey memory k) = _deployShortEpoch();
+        _approveHook(alice, address(h));
+        vm.prank(alice);
+        h.deposit(100e18, 100e18, 0);
+
+        // Observations are required for the internal oracle.
+        h.setOracleWindowSeconds(3_600);
+        h.setPriceDeviationBps(2_000);
+        _observeSwap(k, 1e14);
+        vm.warp(block.timestamp + 10);
+        _observeSwap(k, 1e14);
+        vm.warp(block.timestamp + 90);
+        _observeSwap(k, 1e14);
+        vm.warp(block.timestamp + 30);
+        assertGt(h.referenceSqrtPriceX96(), 0, "internal TWAP not populated");
+
+        // Point the external oracle at a divergent stub: internal TWAP must take priority.
+        spotOracle.setFixedPrice(1);
+        uint256 refBefore = h.referenceSqrtPriceX96();
+        (uint160 spotNow,,,) = poolManager.getSlot0(k.toId());
+        vm.warp(h.epochStartTimestamp() + h.epochDuration() + 1);
+        h.settleEpoch(); // must not revert PriceUntrusted
+        assertEq(h.referenceSqrtPriceX96(), refBefore);
+    }
+
+    function test_NoObservationsFailsClosed() public {
+        (HighwaterHook h,) = _deploy();
+        h.setPriceOracle(address(0));
+        _approveHook(alice, address(h));
+        vm.prank(alice);
+        h.deposit(100e18, 100e18, 0);
+        assertEq(h.referenceSqrtPriceX96(), 0, "TWAP should be unavailable without observations");
+        vm.warp(block.timestamp + EPOCH + 1);
+        vm.expectRevert(HighwaterHook.PriceUntrusted.selector);
+        h.settleEpoch();
+    }
+
+    function _observeSwap(PoolKey memory k, uint256 amount) internal {
+        MockERC20(Currency.unwrap(c0)).mint(address(this), amount);
+        MockERC20(Currency.unwrap(c0)).approve(address(swapRouter), amount);
+        swapRouter.swapExactTokensForTokens({
+            amountIn: amount,
+            amountOutMin: 0,
+            zeroForOne: true,
+            poolKey: k,
+            hookData: "",
+            receiver: address(this),
+            deadline: block.timestamp + 1
+        });
+    }
+
+    function _deployShortEpoch() internal returns (HighwaterHook h, PoolKey memory k) {
+        uint160 flags = uint160(
+            Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG
+                | Hooks.BEFORE_SWAP_FLAG | uint256(uint160(seed) << 144)
+        );
+        seed++;
+        bytes memory ctor = abi.encode(poolManager, address(this), curator, uint32(300), uint16(2000), true);
+        deployCodeTo("HighwaterHook.sol:HighwaterHook", ctor, address(flags));
+        h = HighwaterHook(payable(address(flags)));
+        _enableSpotOracle(h);
+        k = PoolKey(c0, c1, 3000, 60, IHooks(address(h)));
+        poolManager.initialize(k, Constants.SQRT_PRICE_1_1);
     }
 
     function _fundApprove(address who) internal {
