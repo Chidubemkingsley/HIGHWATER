@@ -4,9 +4,9 @@ Deployer (all chains, when live): TBD — no testnet broadcast receipts publishe
 
 ---
 
-## Current version: v4 (this codebase)
+## Current version: v7 (this codebase)
 
-Four rounds of security work completed. All findings are listed below with regressions.
+Seven rounds of security work completed. All findings are listed below with regressions.
 No live addresses exist yet. The deploy script mines a CREATE2 salt and is ready to broadcast:
 
 ```bash
@@ -112,7 +112,7 @@ The following items are known gaps, documented rather than hidden:
 
 1. **No live testnet deployment.** No broadcast receipts in `deployments/`. The deploy script is ready (`script/00_DeployHighwater.s.sol`). A CREATE2 salt mined for the three permission flags (`AFTER_INITIALIZE | BEFORE_ADD_LIQUIDITY | BEFORE_REMOVE_LIQUIDITY`) is required before broadcasting.
 
-2. **No fork test of the full deposit → rebalance → settle cycle** against a canonical `PoolManager` on Base/Unichain. `HighwaterForkSmoke.t.sol` currently only checks that the Base `PoolManager` address has bytecode.
+2. **Fork coverage is gated by RPC.** `test/fork/UnichainSepoliaFork.t.sol` runs the full cycle against canonical `PoolManager` when `UNICHAIN_SEPOLIA_RPC_URL` is set and skips loudly otherwise; `HighwaterForkSmoke.t.sol` remains a bytecode-only smoke check.
 
 3. **Production oracle not yet wired.** `IHighwaterOracle` + fail-closed settlement are shipped, but only a test spot stub exists in-tree. Production needs a real two-source adapter (push feed verified by a deep v3 TWAP) on the deployment chain.
 
@@ -120,12 +120,12 @@ The following items are known gaps, documented rather than hidden:
 
 5. **Keeper `halfWidthSpacings` is a trusted parameter.** The keeper owner can set a half-width of 1 spacing, producing a range that the next swap will immediately exit, triggering another keeper call. Gas griefing is bounded by who pays the keeper tip, but there is no on-chain minimum half-width enforcement.
 
-6. **Mid-epoch deposits inflate benchmark-relative alpha (Threat 18 — OPEN).** `_snapshotBenchmark()` runs only on the first capital event of an epoch and at `settleEpoch`. A deposit made mid-epoch raises `strategyNav` without updating `benchAmount0/1`, causing the curator to collect a performance fee on deposited capital rather than on generated alpha. For example: 100 tokens deposited (Alice) + 50 tokens of real alpha → correct fee ≈ 10 tokens. Same setup but Bob deposits 1,000 mid-epoch → fee ≈ 90 tokens. The curator collected 9× more despite creating no extra alpha. Fix requires snapshotting (or proportionally adjusting) the benchmark on every `deposit` and `withdraw`. This is the highest-priority economic flaw before the vault accepts real funds.
+6. **Benchmark griefing by capital changes — MITIGATED (v7).** The HODL benchmark now tracks token quantities: deposits add principal, withdrawals remove pro-rata claims, and neither a large mid-epoch deposit nor a dust deposit can grant or erase alpha.
 
 7. **Non-standard token types break NAV accounting (Threat 19 — OPEN).** There is no token allowlist or type guard. Five failure modes:
-   - **Wrong decimals**: `_currencyDecimals` silently falls back to 18 on a failed `decimals()` call. A 6-decimal token (e.g. USDC) would be priced as 10¹² × its actual value, corrupting all NAV, share-pricing, and fee calculations.
+   - **Wrong decimals**: CLOSED — `_currencyDecimals` reverts `UnsupportedCurrency` instead of guessing 18.
    - **Fee-on-transfer**: `_settlePrincipalFrom` records the nominal transfer amount, but the hook receives less. The PoolManager ends with an unsettled debt that reverts the unlock callback or silently under-funds the position.
-   - **Rebasing tokens** (e.g. stETH): `_inventory` reads `balanceOf(address(this))` for idle; that balance changes outside of transfers, creating phantom alpha at settle or silently erasing real alpha.
+   - **Rebasing tokens**: largely closed — idle is tracked internally (`_idle0`/`_idle1`), not read from `balanceOf`.
    - **ERC-777**: `tokensReceived` is called on the hook during settlement transfers, re-entering before state is finalised. `ReentrancyGuardTransient` guards the outer entry-points but does not cover internal settle→transfer chains.
    - **Pausable / blacklistable tokens** (e.g. USDC, USDT): a frozen hook address causes `safeTransfer` to revert mid-withdrawal, locking all depositor funds until the freeze is lifted.
    Until an allowlist or deployer-validated token check is added, deployments **must** use standard 18-decimal, non-rebasing, non-fee-on-transfer ERC-20s.
@@ -156,4 +156,6 @@ forge test
 | **v3**           | Fixed S2: `migrateStrategy` now refreshes HODL benchmark after rebalance. Fixed S3: `keeperRebalance` now requires new range to contain current tick. Added `HighwaterAudit.t.sol` with 8 regression tests.                                                                                                                 |
 | **v4**           | Cross-checked against two real-world exploits (Bunni V2 $8.4M rounding attack; DAI vault $14,838 zero-liquidity idle drain). Both attack patterns verified not applicable to HIGHWATER via 4 new tests including a 1024-run fuzz. `HighwaterAudit.t.sol` now contains `HighwaterBSeriesAuditTest`. |
 | **v5**           | Priority-0 hardening: idle inventory is tracked internally (`_idle0`/`_idle1`) so unsolicited transfers cannot inflate shares or create alpha; owner-only `sweepUnexpected` recovers them. HODL benchmark is snapshotted on every deposit/withdrawal. Added permissionless `poke()`. `optimizer_runs` lowered to 100 to stay under EIP-170. Three new P0 regressions in `test/HighwaterP0.t.sol`. |
-| **v6 (current)** | Oracle-anchored settlement: `IHighwaterOracle` adapter, owner-configurable `priceDeviationBps` (default 5%, cap 20%), `settleEpoch` values NAV at the reference price and fails closed (fee 0) when the oracle is missing/reverting/zero/divergent. Added `src/interfaces/IHighwaterOracle.sol`, test stub, and three fail-closed/bounds regressions. `via_ir = true` keeps the hook at 20,657 B (3,919 B EIP-170 margin). Total: 89 tests passing. |
+| **v6** | Oracle-anchored settlement: `IHighwaterOracle` adapter, owner-configurable `priceDeviationBps` (default 5%, cap 20%), `settleEpoch` values NAV at the reference price and fails closed (fee 0) when the oracle is missing/reverting/zero/divergent. Added `src/interfaces/IHighwaterOracle.sol`, test stub, and three fail-closed/bounds regressions. `via_ir = true` keeps the hook at 20,657 B (3,919 B EIP-170 margin). |
+
+| **v7 (current)** | Oracle-composition fix: `_inventoryAtPrice(markPriceX96)` computes position composition at the trusted reference price, not spot; `previewSettle` uses the same price. Untrusted settlement now reverts (`PriceUntrusted`) instead of rolling the epoch and confiscating alpha. HODL benchmark adjusts by principal on deposit and pro-rata on withdrawal. Smoke backtest rebuilt with a 5% pool-liquidity share and reproducible defaults; docs un-ignored and stale findings corrected. Total: 91 tests passing, 1 fork skip. |

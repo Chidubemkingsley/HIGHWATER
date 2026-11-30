@@ -34,6 +34,7 @@ contract HighwaterHandler is Test {
     uint256 public ghostSettles;
     uint256 public ghostSwaps;
     uint256 public ghostLastHwm;
+    uint256 public ghostHwmViolations;
 
     constructor(
         HighwaterHook hook_,
@@ -133,11 +134,9 @@ contract HighwaterHandler is Test {
 
     function _trackHwm() internal {
         uint256 hwm = hook.highWaterMark();
-        // HWM must be non-decreasing across the whole campaign.
-        if (hwm < ghostLastHwm) {
-            // Leave a breadcrumb; the invariant assert will catch it too.
-            revert("HWM_DECREASED");
-        }
+        // Record violations instead of reverting: with fail_on_revert=false a revert
+        // would discard the action and make the invariant unfalsifiable.
+        if (hwm < ghostLastHwm) ghostHwmViolations++;
         ghostLastHwm = hwm;
     }
 }

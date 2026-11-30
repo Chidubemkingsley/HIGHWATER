@@ -40,9 +40,17 @@ WAD = 10 ** 18
 SCALE1 = 10 ** 12  # USDC (6dp) -> WAD (18dp)
 FEE_PIPS = 500  # 5bp pool
 PERF_BPS = 2000  # HIGHWATER curator fee
-EPOCH = int(os.environ.get("EPOCH_SECONDS", "86_400"))
+EPOCH = int(os.environ.get("EPOCH_SECONDS", "1800"))
 SPACING = 60
 HWM_START = 0  # sentinel: first epoch establishes the mark
+POSITION_SHARE = float(os.environ.get("POSITION_SHARE", "0.05"))  # vault share of pool liquidity
+REPORT_LINES = []
+
+
+def emit(*args):
+    line = " ".join(str(a) for a in args)
+    REPORT_LINES.append(line)
+    print(line)
 
 
 def tick_sqrt(tick):
@@ -122,10 +130,9 @@ def run_epoch(ep, center, halfwidth, hwm, full_range=False, seed_fee_bps=None):
         lo, hi = (center - halfwidth) * SPACING, (center + halfwidth) * SPACING
     sqrt_lo, sqrt_hi = tick_sqrt(lo), tick_sqrt(hi)
     # Size from a two-sided deposit: 1 WETH of token0 plus its value in USDC.
-    start_price = price(start_sqrt)
-    a0_seed = float(WAD)
-    a1_seed = a0_seed * start_price
-    liq = liquidity_for_amounts(start_sqrt, sqrt_lo, sqrt_hi, a0_seed, a1_seed)
+    # Model a realistic curated position: a fixed fraction of observed pool liquidity,
+    # not a tiny position credited with 100% of pool fees.
+    liq = first["liq"] * POSITION_SHARE
     if liq <= 0:
         return 0.0, hwm, 0.0
     bench0, bench1 = amounts_for_liquidity(start_sqrt, sqrt_lo, sqrt_hi, liq)
@@ -161,9 +168,12 @@ def run_epoch(ep, center, halfwidth, hwm, full_range=False, seed_fee_bps=None):
 def main():
     rows = load_tape()
     eps = epochs(rows)
-    print(f"tape: {len(rows)} swaps, {len(eps)} epochs of {EPOCH / 3600:.2f}h")
+    emit(f"config: epoch_seconds={EPOCH}, position_share={POSITION_SHARE}")
+    if rows:
+        emit(f"window: {rows[0]['ts']}..{rows[-1]['ts']}")
+    emit(f"tape: {len(rows)} swaps, {len(eps)} epochs of {EPOCH / 3600:.2f}h")
     if not eps:
-        print("empty tape")
+        emit("empty tape")
         return
     hwm = HWM_START
     total_fee = total_alpha = 0.0
@@ -178,11 +188,11 @@ def main():
             inp_is_token0 = r["a0"] < 0
             fee_raw = (abs(r["a0"]) if inp_is_token0 else abs(r["a1"])) * 5 / 10_000
             flat_fee += fee_raw * (price(r["sqrt"]) if inp_is_token0 else 1.0) * SCALE1
-    print(f"HIGHWATER curator fee: {total_fee/WAD:.2f} WAD")
-    print(f"gross positive alpha:  {total_alpha/WAD:.2f} WAD")
-    print(f"rho (fee / alpha):     {(total_fee/total_alpha*100 if total_alpha else 0):.1f}%")
-    print(f"static full-range LP fee: {full_fee/WAD:.2f} WAD")
-    print(f"flat 5bp fee:             {flat_fee/WAD:.2f} WAD")
+    emit(f"HIGHWATER curator fee: {total_fee/WAD:.2f} WAD")
+    emit(f"gross positive alpha:  {total_alpha/WAD:.2f} WAD")
+    emit(f"rho (fee / alpha):     {(total_fee/total_alpha*100 if total_alpha else 0):.1f}%")
+    emit(f"static full-range LP fee: {full_fee/WAD:.2f} WAD")
+    emit(f"flat 5bp fee:             {flat_fee/WAD:.2f} WAD")
 
     rng = random.Random(20261126)
     nulls = []
@@ -199,8 +209,8 @@ def main():
     sd = statistics.pstdev(nulls) or 1.0
     z = (total_fee - mean) / sd
     wins = sum(1 for n in nulls if n < total_fee)
-    print(f"random-range null: mean {mean/WAD:.2f} WAD, z {z:+.2f}, wins {wins}/30")
-    print("null is published; no claim of skill is made if z <= 2.")
+    emit(f"random-range null: mean {mean/WAD:.2f} WAD, z {z:+.2f}, wins {wins}/30")
+    emit("null is published; no claim of skill is made if z <= 2.")
 
     # Horizon sensitivity: the same tape at three curated half-widths.
     for hw in (2, 5, 10):
@@ -209,16 +219,22 @@ def main():
         for ep in eps:
             f, h, _ = run_epoch(ep, round(ep[0]["tick"] / SPACING), hw, h)
             tot += f
-        print(f"halfwidth {hw} spacings: {tot/WAD:.2f} WAD")
+        emit(f"halfwidth {hw} spacings: {tot/WAD:.2f} WAD")
 
     out = {
         "swaps": len(rows), "epochs": len(eps), "epoch_seconds": EPOCH,
         "curator_fee_wad": total_fee / WAD, "alpha_wad": total_alpha / WAD,
         "null_mean_wad": mean / WAD, "null_z": z, "null_wins": wins,
         "static_full_range_wad": full_fee / WAD, "flat_5bp_wad": flat_fee / WAD,
+        "position_share": POSITION_SHARE,
+        "window_start": rows[0]["ts"] if rows else 0,
+        "window_end": rows[-1]["ts"] if rows else 0,
     }
     with open(os.path.join(HERE, "evidence.json"), "w") as fh:
         json.dump(out, fh, indent=2)
+        fh.write("\n")
+    with open(os.path.join(HERE, "report.txt"), "w") as fh:
+        fh.write("\n".join(REPORT_LINES) + "\n")
 
 
 if __name__ == "__main__":

@@ -3,8 +3,11 @@ pragma solidity ^0.8.26;
 
 import {MockERC20} from "solmate/src/test/utils/mocks/MockERC20.sol";
 import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
+import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
+import {PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
+import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
 import {Currency, CurrencyLibrary} from "@uniswap/v4-core/src/types/Currency.sol";
 import {Constants} from "@uniswap/v4-core/test/utils/Constants.sol";
 
@@ -14,6 +17,8 @@ import {BaseTest} from "./utils/BaseTest.sol";
 /// @notice Priority-0 regressions: tracked idle inventory and rolling HODL benchmark.
 contract HighwaterP0Test is BaseTest {
     using CurrencyLibrary for Currency;
+    using PoolIdLibrary for PoolKey;
+    using StateLibrary for IPoolManager;
 
     Currency c0;
     Currency c1;
@@ -131,9 +136,10 @@ contract HighwaterP0Test is BaseTest {
         h.deposit(100e18, 100e18, 0);
         _donateToPool(oracleKey, c1, 50e18);
         vm.warp(block.timestamp + EPOCH + 1);
-        (uint256 fee, uint256 shares) = h.settleEpoch();
-        assertEq(fee, 0, "no oracle must fail closed");
-        assertEq(shares, 0);
+        uint256 epochBefore = h.epochId();
+        vm.expectRevert(HighwaterHook.PriceUntrusted.selector);
+        h.settleEpoch();
+        assertEq(h.epochId(), epochBefore, "untrusted settle must not roll the epoch");
     }
 
     function test_DivergentOracleFailsClosed() public {
@@ -144,9 +150,8 @@ contract HighwaterP0Test is BaseTest {
         _donateToPool(oracleKey, c1, 50e18);
         spotOracle.setFixedPrice(1); // wildly below spot
         vm.warp(block.timestamp + EPOCH + 1);
-        (uint256 fee, uint256 shares) = h.settleEpoch();
-        assertEq(fee, 0, "divergent oracle must fail closed");
-        assertEq(shares, 0);
+        vm.expectRevert(HighwaterHook.PriceUntrusted.selector);
+        h.settleEpoch();
     }
 
     function test_PriceDeviationIsBounded() public {
@@ -155,6 +160,63 @@ contract HighwaterP0Test is BaseTest {
         assertEq(h.priceDeviationBps(), 1_500);
         vm.expectRevert(HighwaterHook.InvalidFee.selector);
         h.setPriceDeviationBps(2_001);
+    }
+
+    function test_InventoryAtReferenceIgnoresSpotWick() public {
+        (HighwaterHook h, PoolKey memory k) = _deploy();
+        _approveHook(alice, address(h));
+        vm.prank(alice);
+        h.deposit(100e18, 100e18, 0);
+
+        uint160 refPrice = spotOracle.getReferenceSqrtPriceX96(k);
+        (uint256 a0Before, uint256 a1Before) = h.inventoryAtPrice(refPrice);
+
+        // Move spot with a small real swap, keeping it inside the deviation band.
+        MockERC20(Currency.unwrap(c0)).mint(address(this), 1e16);
+        MockERC20(Currency.unwrap(c0)).approve(address(swapRouter), 1e16);
+        swapRouter.swapExactTokensForTokens({
+            amountIn: 1e16,
+            amountOutMin: 0,
+            zeroForOne: true,
+            poolKey: k,
+            hookData: "",
+            receiver: address(this),
+            deadline: block.timestamp + 1
+        });
+        (uint160 spotAfter,,,) = poolManager.getSlot0(k.toId());
+        assertNotEq(spotAfter, refPrice, "spot did not move");
+
+        // Composition at the reference price is unchanged by the in-band wick.
+        (uint256 a0After, uint256 a1After) = h.inventoryAtPrice(refPrice);
+        // The swap legitimately adds fee growth; allow dust, but not a price-driven swing.
+        assertApproxEqRel(a0After, a0Before, 0.001e18, "spot wick changed token0 composition at reference");
+        assertApproxEqRel(a1After, a1Before, 0.001e18, "spot wick changed token1 composition at reference");
+    }
+
+    function test_DustCapitalChangeDoesNotEraseAlpha() public {
+        // Baseline: alpha from a v4 donation then settle.
+        (HighwaterHook base, PoolKey memory baseKey) = _deploy();
+        _approveHook(alice, address(base));
+        vm.prank(alice);
+        base.deposit(100e18, 100e18, 0);
+        _donateToPool(baseKey, c1, 50e18);
+        vm.warp(block.timestamp + EPOCH + 1);
+        (uint256 feeBaseline,) = base.settleEpoch();
+
+        // Same alpha, but a third party deposits dust immediately before settle.
+        (HighwaterHook withDust, PoolKey memory dustKey) = _deploy();
+        _approveHook(alice, address(withDust));
+        _approveHook(bob, address(withDust));
+        vm.prank(alice);
+        withDust.deposit(100e18, 100e18, 0);
+        _donateToPool(dustKey, c1, 50e18);
+        vm.prank(bob);
+        withDust.deposit(1e6, 1e6, 0);
+        vm.warp(block.timestamp + EPOCH + 1);
+        (uint256 feeWithDust,) = withDust.settleEpoch();
+
+        assertGt(feeBaseline, 0, "baseline should charge a performance fee");
+        assertApproxEqRel(feeWithDust, feeBaseline, 0.001e18, "dust deposit erased earned alpha");
     }
 
     function _fundApprove(address who) internal {

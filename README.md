@@ -7,12 +7,12 @@ Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold 
 [![Uniswap v4](https://img.shields.io/badge/Uniswap-v4%20hook-FF007A.svg?logo=uniswap)](https://docs.uniswap.org/contracts/v4/overview)
 [![Foundry](https://img.shields.io/badge/Built%20with-Foundry-FFDB1C.svg)](https://getfoundry.sh/)
 [![Solidity](https://img.shields.io/badge/Solidity-0.8.30-363636.svg?logo=solidity)](https://soliditylang.org/)
-[![Tests](https://img.shields.io/badge/tests-89%20passing-3FB950.svg)](#run-the-proofs)
+[![Tests](https://img.shields.io/badge/tests-91%20passing-3FB950.svg)](#run-the-proofs)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Badge check (this repo):** hook is `BaseHook` + v4 `PoolManager`; tooling is Foundry; `foundry.toml` pins `solc_version = "0.8.30"`; `forge test` reports **89 passed, 0 failed, 1 skipped** (the skip is the fork test without an RPC). The narrower judge filter `--match-contract 'Highwater|PriorArt|DemoScoreboard'` reports **83**; `LICENSE` is MIT.
+**Badge check (this repo):** hook is `BaseHook` + v4 `PoolManager`; tooling is Foundry; `foundry.toml` pins `solc_version = "0.8.30"`; `forge test` reports **91 passed, 0 failed, 1 skipped** (the skip is the fork test without an RPC). The narrower judge filter `--match-contract 'Highwater|PriorArt|DemoScoreboard'` reports **83**; `LICENSE` is MIT.
 
-**Evidence box:** `backtest/` ships a real Unichain swap tape and an offline re-pricing suite. On the committed ~83-minute tape the fixed curated range does **not** beat random ranges (0.00 vs 2.15 WAD, z = −0.98); the negative result is published in [`backtest/report.txt`](backtest/report.txt). A 7-day archive tape is still needed before claiming skill.
+**Evidence box:** `backtest/` ships a real ~83-minute Unichain smoke tape and an offline re-pricing suite with a 5% pool-liquidity share and a published random-range null. It is a smoke test, **not** evidence of curation skill; see [`backtest/report.txt`](backtest/report.txt). A 7-day archive tape is required before any skill claim.
 
 **Honesty box:** unaudited research MVP. All scoreboards below are local Foundry against a test `PoolManager` (plus pure math). `HighwaterForkSmoke` — if you set `BASE_RPC_URL` — only asserts Base’s published `PoolManager` address has bytecode. It does not deploy HIGHWATER on a fork, and nothing here is a live testnet receipt or mainnet PnL claim.
 
@@ -178,7 +178,7 @@ keeper.updateHalfWidth(newHalfWidthSpacings)
 ```bash
 forge install
 forge build
-forge test                                                       # expect 89 passed, 1 skipped (fork test)
+forge test                                                       # expect 91 passed, 1 skipped (fork test)
 forge test --match-contract 'Highwater|PriorArt|DemoScoreboard'   # optional narrower filter: 83 passes
 ```
 
@@ -235,7 +235,20 @@ forge script script/00_DeployHighwater.s.sol \
   --broadcast
 ```
 
-Script mines CREATE2 for the three permission flags and deploys `HighwaterHook`. Env overrides: `CURATOR`, `EPOCH_DURATION`, `PERFORMANCE_FEE_BPS`, `NUMERAIRE_IS_TOKEN1`, `PRICE_ORACLE` (address of an `IHighwaterOracle` adapter; without it, settlement fees are fail-closed at zero).
+Script mines CREATE2 for the three permission flags and deploys `HighwaterHook`. Env overrides: `CURATOR`, `EPOCH_DURATION`, `PERFORMANCE_FEE_BPS`, `NUMERAIRE_IS_TOKEN1`, `PRICE_ORACLE` (address of an `IHighwaterOracle` adapter; without it, `settleEpoch` reverts `PriceUntrusted`).
+
+For a real chain, set `TOKEN0`, `TOKEN1` and `HOOK_ADDRESS`, then initialize and seed through the hook (PositionManager cannot add through the gate):
+
+```bash
+export UNICHAIN_SEPOLIA_RPC_URL=https://sepolia.unichain.org
+export HOOK_ADDRESS=<deployed hook>
+export TOKEN0=<currency0> TOKEN1=<currency1>
+forge script script/04_InitializeAndDeposit.s.sol --rpc-url $UNICHAIN_SEPOLIA_RPC_URL --private-key <KEY> --broadcast
+forge script script/05_DeployKeeper.s.sol --rpc-url $UNICHAIN_SEPOLIA_RPC_URL --private-key <KEY> --broadcast
+
+# Optional liveness bot (the on-chain calls are permissionless; the bot is not a requirement)
+cd bot && npm i && PRIVATE_KEY=<KEY> HOOK_ADDRESS=<hook> KEEPER_ADDRESS=<keeper> node keeper.mjs
+```
 
 No addresses under `deployments/` are published in this repo yet.
 
@@ -246,7 +259,7 @@ No addresses under `deployments/` are published in this repo yet.
 See [`docs/THREAT_MAP.md`](docs/THREAT_MAP.md).
 
 - Unaudited — do not put real funds in.
-- 89 Foundry tests passing (plus 1 fork test skipped without an RPC); invariants cover HWM, fee ≤ alpha (preview), dead shares, live shares ⇒ NAV > 0.
+- 91 Foundry tests passing (plus 1 fork test skipped without an RPC); invariants cover HWM, fee ≤ alpha (preview), dead shares, live shares ⇒ NAV > 0.
 - Fee math caps billable alpha; HWM only rises on a nonzero fee and uses post-dilution NAV/share.
 - Accrued swap fees are not paid entirely to the withdrawing user; they enter idle and are shared.
 - Performance pay is share minting to `curator`, not a `donate` to in-range LPs.

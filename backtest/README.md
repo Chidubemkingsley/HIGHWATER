@@ -22,11 +22,13 @@ for a provider with archive access. The committed tape's actual window and size
 are printed by `compare.py` — no claim is made beyond what it contains.
 
 Current committed tape: **1,214 real swaps / ~83 minutes**, fetched from the
-public Unichain RPC on 2026-11-26. With 30-minute epochs the suite reports a
-**negative result**: the fixed curated range earns 0.00 WAD while random ranges
-average 2.15 WAD (z = −0.98, 0/30 wins). This is published as-is — the short tape
-does not demonstrate curation skill, which is exactly the discipline Hindsight
-used for its retracted headlines. A 7-day archive tape is still needed.
+public Unichain RPC on 2026-11-26. This is a **smoke tape**, not an evidence
+grade dataset. The model assigns the curated position **5% of observed pool
+liquidity** (`POSITION_SHARE`), so it no longer credits a tiny LP with 100% of
+pool fees. Defaults match the committed artifact: `EPOCH_SECONDS=1800`,
+`POSITION_SHARE=0.05`. Running `python3 compare.py` rewrites `evidence.json`
+and `report.txt` deterministically; CI diffs both. No skill claim is made from
+this tape — a 7-day archive tape is still required before drawing conclusions.
 
 ## Run
 

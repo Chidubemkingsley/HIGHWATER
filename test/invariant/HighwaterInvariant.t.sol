@@ -92,10 +92,8 @@ contract HighwaterInvariantTest is StdInvariant, BaseTest {
     // ─── master invariants ───────────────────────────────────────────────────
 
     function invariant_highWaterMarkNeverDecreases() public view {
-        // HWM starts at 1.0 WAD and HighwaterLib never lowers it. The handler's
-        // _trackHwm() reverts on any observed decrease (discarding that action), so
-        // here we check the absolute floor rather than a self-updating ghost.
         assertGe(hook.highWaterMark(), HighwaterLib.WAD, "HWM fell below its initial value");
+        assertEq(handler.ghostHwmViolations(), 0, "HWM decreased during the campaign");
     }
 
     function invariant_previewFeeNeverExceedsAlpha() public view {

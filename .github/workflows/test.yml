@@ -26,12 +26,15 @@ jobs:
         run: |
           forge --version
           forge build --sizes
+          python3 -c 'import json; s=len(json.load(open("out/HighwaterHook.sol/HighwaterHook.json"))["deployedBytecode"]["object"])//2; print("HighwaterHook runtime:",s,"bytes"); assert s <= 24576, "EIP-170 exceeded"'
         id: build
 
       - name: Test (local suites; fork tests skip without RPC)
         run: forge test -vvv
         id: test
 
-      - name: Evidence suite (offline, committed tape)
-        run: python3 backtest/compare.py
+      - name: Evidence suite reproduces committed artifacts
+        run: |
+          python3 backtest/compare.py
+          git diff --exit-code backtest/evidence.json backtest/report.txt
         id: evidence

@@ -3,10 +3,13 @@
   "epochs": 3,
   "epoch_seconds": 1800,
   "curator_fee_wad": 0.0,
-  "alpha_wad": 101.34160081773422,
-  "null_mean_wad": 2.1500431350035836,
-  "null_z": -0.9813641574952257,
+  "alpha_wad": 4.982503905867559,
+  "null_mean_wad": 0.09127748961446848,
+  "null_z": -0.8634204674781775,
   "null_wins": 0,
   "static_full_range_wad": 0.0,
-  "flat_5bp_wad": 101.3416008177342
+  "flat_5bp_wad": 101.3416008177342,
+  "position_share": 0.05,
+  "window_start": 1795705444,
+  "window_end": 1795710443
 }

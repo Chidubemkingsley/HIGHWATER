@@ -1,0 +1,57 @@
+# Threat map — HIGHWATER
+
+Mapped from real hook/vault failure classes to our code. Not a formal audit.
+
+| #   | Threat                                                   | Class            | Our surface                              | Residual    | Test / mitigation                                                                                           |
+| --- | -------------------------------------------------------- | ---------------- | ---------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------- |
+| 1   | Share inflation / donation attack                        | ERC-4626 classic | First depositor + dead shares            | **LOW**     | `DEAD_SHARES` to `0xdead`; invariant `deadSharesLocked`                                                     |
+| 2   | Curator fee when underperforming                         | Economic         | `settleEpoch`                            | **LOW**     | `settleFee` requires alpha>0 + new HWM; fuzz `feeNeverExceedsAlpha`                                         |
+| 3   | HWM ratchet down / fee farming by oscillating NAV        | Economic         | `highWaterMark`                          | **LOW**     | HWM never decreases; set post-dilution (invariant + fuzz)                                                   |
+| 3b  | Pre-fee HWM permanently excludes yield (Tokemak class)   | Economic         | `settleFee`                              | **LOW**     | HWM = `(NAV - fee)/S`; billable = min(alpha, gainAboveHwm)                                                  |
+| 3c  | Withdrawer takes whole `feesAccrued`                     | Accounting       | unlock withdraw/deposit                  | **LOW**     | `callerDelta - feesAccrued`; fees → hook idle, pro-rata idle payout                                         |
+| 4   | External LP dilutes curated book                         | Access           | `beforeAdd/RemoveLiquidity`              | **LOW**     | Gated to `address(this)`                                                                                    |
+| 5   | Curator grief: rebalance to empty / dust range           | Grief            | `rebalance`                              | **MED**     | Reverts on zero liquidity; still can pick bad ranges — depositors must exit / owner migrate                 |
+| 6   | Owner/curator rug via migration                          | Trust            | `migrateStrategy` / `setCurator`         | **MED**     | Owner-gated; document as trust surface (token-gate v2)                                                      |
+| 7   | NAV understates fees → underpays curator or wrong alpha  | Accounting       | `_inventory` fee growth                  | **LOW**     | Includes feeGrowthInside; swap-alpha test                                                                   |
+| 8   | NAV uses stale ticks after rebalance                     | Accounting       | position key uses live `tickLower/Upper` | **LOW**     | Rebalance updates ticks before next settle                                                                  |
+| 9   | Double-settle same epoch                                 | Economic         | `epochStartTimestamp`                    | **LOW**     | Second settle needs another full epoch                                                                      |
+| 10  | Withdraw rounding steals from remaining LPs              | Rounding         | pro-rata liq + idle                      | **LOW–MED** | Leave ≥1 liq if shares remain; invariant `sharesImplyPositiveNav`                                           |
+| 10b | Dust fee ratchets HWM with no dilution                   | Economic         | `settleFee` mulDiv floor                 | **LOW**     | `feeWad==0` early-return; fuzz + unit test                                                                  |
+| 11  | JIT around settle if fee paid as donate                  | MEV              | We mint **shares**, not donate           | **LOW**     | Share dilution avoids Flayer-style donate JIT                                                               |
+| 12  | Exact-out / direction asymmetry                          | Fee evasion      | N/A (no swap fee capture)                | **N/A**     | Curator fee is epoch NAV, not per-swap                                                                      |
+| 13  | Reentrancy via ERC20 callback on settle/withdraw         | Reentrancy       | `ReentrancyGuardTransient`               | **LOW**     | Guard on deposit/withdraw/rebalance/settle                                                                  |
+| 14  | Quiet market: curator never rebalances                   | Liveness         | `keeperRebalance` + `HighwaterKeeper`    | **LOW–MED** | `HighwaterKeeper` auto-triggers when tick leaves range; owner can disable via `setKeeper(0)`                |
+| 15  | `migrateStrategy` with rebalance leaves stale HODL bench | Accounting       | `migrateStrategy` / `_snapshotBenchmark` | **FIXED**   | `_snapshotBenchmark()` now called after migration-rebalance; `test_S2` regression                           |
+| 16  | Keeper moves range to tick-free zone (griefing)          | Keeper trust     | `keeperRebalance`                        | **FIXED**   | `keeperRebalance` now reverts if `newLower > currentTick` or `newUpper < currentTick`; `test_S3` regression |
+| 17  | Curator set to un-callable address locks rebalancing     | Operational      | `setCurator`                             | **LOW**     | No two-step transfer; owner can recover with another `setCurator`; `test_S6` documents path                 |
+| 18  | Mid-epoch deposits inflate benchmark-relative alpha      | Economic         | `deposit` / `withdraw` / `_snapshotBenchmark` | **FIXED** | `_snapshotBenchmark()` now runs after every deposit and withdrawal, so the HODL inventory always reflects the vault's capital at the last change. A mid-epoch deposit can no longer create billable alpha; regression in `test/HighwaterP0.t.sol`. |
+| 19  | Non-standard token types break NAV accounting            | Token safety     | `_currencyDecimals` / `_payoutIdle` / `CurrencySettler` | **OPEN** | No token allowlist. Five concrete failure modes: (a) `_currencyDecimals` silently falls back to 18 on a failed `decimals()` call — a 6-decimal token (e.g. USDC) would be priced as 10¹² × its actual value, corrupting all NAV calculations. (b) Fee-on-transfer tokens cause `_settlePrincipalFrom` to under-deliver vs. the amount recorded, leaving the PoolManager with an unsettled debt. (c) Rebasing tokens (e.g. stETH) have balances that change outside of transfers — `_inventory` reads `balanceOf(address(this))` for idle, which silently changes between snapshot and settle, creating phantom alpha or alpha gaps. (d) ERC-777 tokens trigger `tokensReceived` on the hook during settlement, re-entering before the state update finalises (the `ReentrancyGuardTransient` only guards external entry-points, not internal settle→transfer chains). (e) Pausable / blacklistable tokens (e.g. USDC) can freeze the hook's `safeTransfer` calls mid-withdrawal, locking all depositor funds. Mitigation: restrict to known-safe token pairs at deployment time; add an explicit allowlist or deployer-validated token check. v2 work item. Updated: (a) is now closed — `_currencyDecimals` reverts with `UnsupportedCurrency` instead of guessing 18; (b) fails closed via `CurrencyNotSettled`; (c) is largely closed because idle is now tracked internally rather than read from `balanceOf`. |
+| 20  | Donation-driven fee / HWM ratchet (permissionless poke)  | Economic / Grief | `settleEpoch` (permissionless)           | **LOW**     | Direct ERC-20/ETH transfers to the hook are now **excluded** from NAV: idle is tracked internally (`_idle0`/`_idle1`) and unsolicited transfers are sweepable by the owner (`sweepUnexpected`). Regression in `test/HighwaterP0.t.sol`. The protocol-level route remains: `beforeDonate` is unset, so anyone may `poolManager.donate()` and then trigger the permissionless `settleEpoch` poke to realise that fee growth as idle. It is the same grief, not a new bug: fees are credited against pre-add liquidity and both `simpleMulDiv` and `mulDiv` floor, so realised ≤ donated (no amplification), and out-of-range donates do not change `feeGrowthInside`. |
+| 21  | ERC-4626 donation / share-inflation attack    | Vault math      | `strategyNav` / `deposit`          | **MITIGATED** | Idle inventory is tracked internally, so a direct donation cannot raise NAV/share before a victim deposits; regression in `test/HighwaterP0.t.sol`. Residual risk from spot-price manipulation remains (see Still open). `DEAD_SHARES` is unchanged. |
+| 22  | Unsolicited tokens permanently stuck          | Operations      | `receive()` / ERC-20 transfers     | **FIXED**     | Owner-only `sweepUnexpected(token,to)` recovers everything above tracked idle; shareholder idle is never sweepable. |
+
+## PoCs shipped
+
+1. Withdraw conservation soft-check — `test/HighwaterThreatPoCs.t.sol`
+2. Out-of-range rebalance → settle fee = 0 — same file
+3. Two-epoch settle without new HWM → fee = 0 — `HighwaterSecurity.t.sol`
+4. Base fork PoolManager smoke (opt-in RPC) — `test/HighwaterForkSmoke.t.sol`
+5. Keeper fires only when tick is out of range; reverts when in range — `test/HighwaterKeeper.t.sol`
+6. Disabled keeper (setKeeper(0)) cannot trigger rebalance — same file
+7. **S2 regression**: `migrateStrategy` benchmark refresh verified — `test/HighwaterAudit.t.sol`
+8. **S3 regression**: `keeperRebalance` rejects range that excludes current tick — same file
+9. **S6**: setCurator to un-callable address locks curation; owner recovery path — same file
+10. **P0 regression**: direct donation does not move NAV, inflate shares, or create a curator fee — `test/HighwaterP0.t.sol`
+11. **P0 regression**: mid-epoch deposit does not increase the curator fee — `test/HighwaterP0.t.sol`
+12. **P0 regression**: unsolicited tokens are recoverable without touching idle — `test/HighwaterP0.t.sol`
+
+## Still open
+
+1. Full vault deploy + deposit on a Base/Unichain fork against canonical `PoolManager`
+2. Live Sepolia broadcast receipts (addresses + tx hashes in `deployments/`)
+3. **Settlement oracle must be wired before production** — `settleEpoch` now values NAV and computes position composition at an `IHighwaterOracle` reference price and reverts (`PriceUntrusted`) if the oracle is missing, reverting, zero, or spot-deviant beyond `priceDeviationBps`. The test suite uses a spot-price stub only; production needs a real two-source adapter (push feed + v3 TWAP verification) on the deployment chain.
+4. **Threat 19 (token-type hazards)** — no allowlist or guard. Until then, deployments must be restricted to standard 18-decimal tokens.
+5. **Threat 20 (donation ratchet)** — the direct-transfer route is closed; the `poolManager.donate()` + poke route remains LOW severity and should be monitored (only effective while the position is in range).
+6. **EIP-170 headroom** — `via_ir = true` and `optimizer_runs = 100` keep `HighwaterHook` at ~20,977 bytes (~3,599 bytes under the 24,576 limit).
+
+| 23 | Benchmark reset / dust griefing via capital changes | Economic / Grief | `deposit` / `withdraw` | **MITIGATED** | Benchmark tracks inventory quantities: deposits add principal, withdrawals remove pro-rata claims, so neither a large deposit nor a dust deposit can grant or erase alpha. |
