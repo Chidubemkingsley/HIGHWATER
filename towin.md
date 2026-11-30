@@ -3,6 +3,7 @@
 ## Current state (v7)
 
 Done:
+
 - Mechanism hardening: tracked idle, rolling benchmark adjustment, oracle-composition fix,
   non-destructive fail-closed settlement, dual fee gate, post-dilution HWM.
 - 91 Foundry tests passing + 1 fork test skipped without RPC.
@@ -12,6 +13,7 @@ Done:
 - CI on push/PR with build sizes, tests, and evidence diff.
 
 Still missing:
+
 - Live Sepolia deployment + receipts + byte-level verification run.
 - Real two-source oracle adapter (push feed + v3 TWAP).
 - Keeper deployment script + off-chain bot.
@@ -37,3 +39,6 @@ cost disclosure.
 5. Build a minimal frontend/explorer and deck from the HWM/benchmark instruments.
 
 Do not claim skill or production readiness before items 1–4.
+
+Still open before calling it competitive
+Live Sepolia deployment + receipts + bytecode-verification run, real two-source oracle adapter, a 7-day archive tape, 2–3 adversarial audit rounds with repros, and a minimal frontend/explorer/deck.

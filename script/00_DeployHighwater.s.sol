@@ -3,6 +3,7 @@ pragma solidity ^0.8.26;
 
 import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
 import {HookMiner} from "@uniswap/v4-periphery/src/utils/HookMiner.sol";
+import {console2} from "forge-std/console2.sol";
 
 import {BaseScript} from "./base/BaseScript.sol";
 import {HighwaterHook} from "../src/HighwaterHook.sol";
@@ -26,12 +27,23 @@ contract DeployHighwaterScript is BaseScript {
 
         (address hookAddress, bytes32 salt) =
             HookMiner.find(CREATE2_FACTORY, flags, type(HighwaterHook).creationCode, constructorArgs);
+        console2.log("flags", uint256(flags));
+        console2.log("CREATE2_FACTORY", CREATE2_FACTORY);
+        console2.log("mined hookAddress", hookAddress);
+        console2.log("salt", uint256(salt));
+        console2.logBytes32(keccak256(abi.encodePacked(type(HighwaterHook).creationCode, constructorArgs)));
+
+        bytes memory initCode = abi.encodePacked(type(HighwaterHook).creationCode, constructorArgs);
 
         vm.startBroadcast();
-        HighwaterHook hook = new HighwaterHook{salt: salt}(
-            poolManager, owner_, curator_, epochDuration, feeBps, numeraireIsToken1
-        );
+        // Call the canonical CREATE2 proxy directly. Forge's `new {salt}` may use a
+        // different deployer; raw calldata is salt || initCode for this proxy.
+        (bool ok,) = CREATE2_FACTORY.call(abi.encodePacked(salt, initCode));
+        require(ok, "DeployHighwater: CREATE2 factory call failed");
         vm.stopBroadcast();
+
+        HighwaterHook hook = HighwaterHook(payable(hookAddress));
+        require(address(hook).code.length > 0, "DeployHighwater: no code at mined address");
 
         if (priceOracle != address(0)) {
             vm.startBroadcast();

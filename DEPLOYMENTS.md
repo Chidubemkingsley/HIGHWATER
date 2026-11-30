@@ -1,13 +1,31 @@
 # HIGHWATER — Deployments & Security History
 
-Deployer (all chains, when live): TBD — no testnet broadcast receipts published yet.
+Deployer (Unichain Sepolia): `0x90356CF97B3BF1749A604d3F89b3DF3602A459E3`
+
+---
+
+## Live deployment — Unichain Sepolia (chain 1301)
+
+**TESTNET DEMO ONLY.** The oracle is a test-only spot stub (`SpotPriceOracle`), not a
+manipulation-resistant production feed. Do not treat any fee/PnL number from this
+deployment as evidence of curation skill.
+
+| Item | Address / value | Tx hash |
+|---|---|---|
+| PoolManager (canonical) | `0x00B036B58a818B1BC34d502D3fE730Db729e62AC` | — |
+| HighwaterHook v7 | `0xc04ea135d01669042fd5c8D51420044734301a00` | `0x61f581f50750095d72cc2748997a27082d945f42ed790e266f46e2f395ec679d` |
+| Demo token0 / token1 | `0xc97B2fe5ba7e68ed7b52a657a137Cf636149cd25` / `0x214e2316EAEeE24c1dc5d8433329fFC7544DA331` | `0xd9a06128…`, `0xcf7c3845…` |
+| Demo spot oracle | `0xAC0a7216290Fa7445782F80628BF727b084e41e0` | `0x364588d7…` |
+| HighwaterKeeper | `0x4a993F6eCE900dB22623527164E98E840347cDC9` | `0xa25de4a6…` |
+| Pool (fee 3000, spacing 60) + seed deposit | initialized, supply 2e18 shares, NAV ≈ 1.999e18 | `0xe0d61e2a…` |
+| Bytecode verification | `HOOK_ADDRESS=0xc04e… python3 tools/verify_deployment.py` → **MATCH** | — |
 
 ---
 
 ## Current version: v7 (this codebase)
 
 Seven rounds of security work completed. All findings are listed below with regressions.
-No live addresses exist yet. The deploy script mines a CREATE2 salt and is ready to broadcast:
+Local deployments:
 
 ```bash
 anvil
@@ -110,7 +128,7 @@ Cross-checked against two real-world exploits found during online research:
 
 The following items are known gaps, documented rather than hidden:
 
-1. **No live testnet deployment.** No broadcast receipts in `deployments/`. The deploy script is ready (`script/00_DeployHighwater.s.sol`). A CREATE2 salt mined for the three permission flags (`AFTER_INITIALIZE | BEFORE_ADD_LIQUIDITY | BEFORE_REMOVE_LIQUIDITY`) is required before broadcasting.
+1. **Production oracle not wired on live deployment.** The Sepolia deployment uses a test-only spot stub. Replace it with a two-source adapter before any real funds.
 
 2. **Fork coverage is gated by RPC.** `test/fork/UnichainSepoliaFork.t.sol` runs the full cycle against canonical `PoolManager` when `UNICHAIN_SEPOLIA_RPC_URL` is set and skips loudly otherwise; `HighwaterForkSmoke.t.sol` remains a bytecode-only smoke check.
 

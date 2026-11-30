@@ -250,7 +250,7 @@ forge script script/05_DeployKeeper.s.sol --rpc-url $UNICHAIN_SEPOLIA_RPC_URL --
 cd bot && npm i && PRIVATE_KEY=<KEY> HOOK_ADDRESS=<hook> KEEPER_ADDRESS=<keeper> node keeper.mjs
 ```
 
-No addresses under `deployments/` are published in this repo yet.
+Live Unichain Sepolia addresses, tx hashes and the byte-level verification result are recorded in [`DEPLOYMENTS.md`](DEPLOYMENTS.md). The oracle on that deployment is a **test-only spot stub**.
 
 ---
 

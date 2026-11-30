@@ -32,7 +32,7 @@ def main():
     if not ADDR:
         raise SystemExit("set HOOK_ADDRESS")
     art = json.load(open(ARTIFACT))
-    expected = art["deployedBytecode"]["object"]
+    expected = art["deployedBytecode"]["object"].removeprefix("0x")
     if "__$" in expected:
         raise SystemExit("artifact contains unlinked library placeholders; link before verifying")
     live = eth_get_code(ADDR)
