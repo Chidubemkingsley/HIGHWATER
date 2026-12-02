@@ -1,15 +1,50 @@
 #!/usr/bin/env python3
-"""Fetch real Uniswap v4 ETH/USDC swaps on Unichain mainnet.
+"""Fetch real Uniswap v4 ETH/USDC swaps on Unichain mainnet via JSON-RPC eth_getLogs.
 
-Sources (verified online 2026-11-26):
+This is the SECONDARY fetch path. For most users, fetch_subgraph.py is easier
+(no RPC key required). Use this script when you have a paid archive RPC and want
+to cross-check raw log data against the subgraph output.
+
+Sources (verified 2026-11-26):
   - Uniswap v4 deployments: PoolManager 0x1F98400000000000000000000000000000000004 (chain 130)
+      https://developers.uniswap.org/docs/protocols/v4/deployments
   - Unichain contract addresses: WETH 0x4200...0006, USDC 0x078d...57ad6
+      https://developers.uniswap.org/docs/unichain/technical-information/contract-addresses
   - ETH/USDC 5bp v4 pool id: 0x3258f413c7a88cda2fa8709a589d221a80f6574f63df5a5b6774485d8acc39d9
+      https://docs.chainstack.com/docs/unichain-collecting-uniswapv4-eth-usdc-trades
   - PoolManager Swap event: Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)
-  - Public RPC: https://unichain-rpc.publicnode.com (rate limited; override with UNICHAIN_RPC_URL)
+      https://github.com/Uniswap/v4-core/blob/main/src/interfaces/IPoolManager.sol
 
-No third-party Python packages are required. The tape is committed so compare.py
-reproduces every number offline.
+Supported archive RPC providers for Unichain mainnet (chain 130):
+
+  Chainstack   https://unichain-mainnet.core.chainstack.com/<key>
+               docs.chainstack.com/docs/unichain-collecting-uniswapv4-eth-usdc-trades
+               1 RU/call (flat), 10,000 blocks/call, free tier available
+
+  Alchemy      https://unichain-mainnet.g.alchemy.com/v2/<key>
+               dashboard.alchemy.com  --  60 CU/call, archive = 26.7x multiplier
+
+  QuickNode    https://<slug>.quiknode.pro/<key>/
+               quicknode.com/chains/unichain  --  10,000 blocks/call (paid plans)
+
+  Infura       https://unichain-mainnet.infura.io/v3/<key>
+               docs.infura.io/reference/unichain/  --  255 credits/call
+
+  publicnode   https://unichain-rpc.publicnode.com  (free, ~100 blocks/call, rate-limited)
+
+Usage:
+  # 7-day tape with Chainstack (recommended — flat 1 RU/call, 10k blocks):
+  UNICHAIN_RPC_URL=https://unichain-mainnet.core.chainstack.com/<key> \
+  FETCH_BATCH=10000 python3 backtest/fetch.py 7
+
+  # 7-day tape with Alchemy:
+  UNICHAIN_RPC_URL=https://unichain-mainnet.g.alchemy.com/v2/<key> \
+  FETCH_BATCH=2000 python3 backtest/fetch.py 7
+
+  # Small smoke test on public node:
+  UNICHAIN_BLOCKS=5000 FETCH_BATCH=100 python3 backtest/fetch.py 1
+
+No third-party Python packages are required.
 """
 import gzip
 import json
@@ -23,7 +58,7 @@ RPC = os.environ.get("UNICHAIN_RPC_URL", "https://unichain-rpc.publicnode.com")
 POOL_MANAGER = "0x1f98400000000000000000000000000000000004"
 POOL_ID = "3258f413c7a88cda2fa8709a589d221a80f6574f63df5a5b6774485d8acc39d9"
 SWAP_TOPIC = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f"
-BATCH = int(os.environ.get("FETCH_BATCH", "100"))  # public RPC max log range
+BATCH = int(os.environ.get("FETCH_BATCH", "1000"))  # paid providers: up to 10000; public: use 100
 BLOCKS = int(os.environ.get("UNICHAIN_BLOCKS", "0"))  # 0 => days * 86_400
 OUT = os.path.join(os.path.dirname(__file__), "swaps_eth_usdc_5bp.csv.gz")
 STATE = os.path.join(os.path.dirname(__file__), "fetch_state.json")

@@ -20,8 +20,7 @@ contract PriorArtComparisonTest is Test {
 
         uint256 aum = PriorArtFeeModels.aumSkimFee(strategy, AUM_BPS);
         (uint256 hwmOnly,) = PriorArtFeeModels.hwmOnlyFee(strategy, shares, hwm, PERF_BPS);
-        (uint256 hw,, uint256 alpha) =
-            PriorArtFeeModels.highwaterFee(strategy, bench, shares, hwm, PERF_BPS);
+        (uint256 hw,, uint256 alpha) = PriorArtFeeModels.highwaterFee(strategy, bench, shares, hwm, PERF_BPS);
 
         assertEq(alpha, 0);
         assertEq(hw, 0, "HIGHWATER must pay 0 when under HODL");
@@ -59,8 +58,7 @@ contract PriorArtComparisonTest is Test {
 
         uint256 aum = PriorArtFeeModels.aumSkimFee(strategy, AUM_BPS);
         (uint256 hwmOnly,) = PriorArtFeeModels.hwmOnlyFee(strategy, shares, hwm, PERF_BPS);
-        (uint256 hw,, uint256 alpha) =
-            PriorArtFeeModels.highwaterFee(strategy, bench, shares, hwm, PERF_BPS);
+        (uint256 hw,, uint256 alpha) = PriorArtFeeModels.highwaterFee(strategy, bench, shares, hwm, PERF_BPS);
 
         assertEq(alpha, 20e18);
         assertEq(hw, 4e18); // 20% of min(20, 20)
@@ -82,8 +80,7 @@ contract PriorArtComparisonTest is Test {
 
         uint256 aum = PriorArtFeeModels.aumSkimFee(strategy, AUM_BPS);
         (uint256 hwmOnly,) = PriorArtFeeModels.hwmOnlyFee(strategy, shares, hwm, PERF_BPS);
-        (uint256 hw,, uint256 alpha) =
-            PriorArtFeeModels.highwaterFee(strategy, bench, shares, hwm, PERF_BPS);
+        (uint256 hw,, uint256 alpha) = PriorArtFeeModels.highwaterFee(strategy, bench, shares, hwm, PERF_BPS);
 
         assertEq(alpha, 0);
         assertEq(hw, 0, "no HODL alpha => HIGHWATER fee 0");
@@ -99,8 +96,7 @@ contract PriorArtComparisonTest is Test {
         uint256 bench = 100e18;
         uint256 shares = 100e18;
 
-        (uint256 fee1, uint256 hwm1,) =
-            PriorArtFeeModels.highwaterFee(strategy, bench, shares, WAD, PERF_BPS);
+        (uint256 fee1, uint256 hwm1,) = PriorArtFeeModels.highwaterFee(strategy, bench, shares, WAD, PERF_BPS);
         assertGt(fee1, 0);
 
         // Next epoch: bench resnapshotted to ~strategy, mild leftover alpha vs old tape
@@ -116,7 +112,7 @@ contract PriorArtComparisonTest is Test {
         _logRow("2nd epoch @ HWM", aum2, 0, fee2);
     }
 
-    function test_PrintedTable_ForJudges() public view {
+    function test_PrintedTable_ForJudges() public pure {
         console2.log("=== HIGHWATER prior-art fee tape (same inputs) ===");
         console2.log("cols: scenario | AUM(2%) | HWM-only(20%) | HIGHWATER(20% alpha)");
         _scenarioLog("underperform", 100e18, 110e18, 100e18, WAD);
@@ -125,13 +121,10 @@ contract PriorArtComparisonTest is Test {
         _scenarioLog("matched HODL nps up", 150e18, 150e18, 100e18, WAD);
     }
 
-    function _scenarioLog(
-        string memory name,
-        uint256 strategy,
-        uint256 bench,
-        uint256 shares,
-        uint256 hwm
-    ) internal pure {
+    function _scenarioLog(string memory name, uint256 strategy, uint256 bench, uint256 shares, uint256 hwm)
+        internal
+        pure
+    {
         uint256 aum = PriorArtFeeModels.aumSkimFee(strategy, AUM_BPS);
         (uint256 hwmOnly,) = PriorArtFeeModels.hwmOnlyFee(strategy, shares, hwm, PERF_BPS);
         (uint256 hw,,) = PriorArtFeeModels.highwaterFee(strategy, bench, shares, hwm, PERF_BPS);
