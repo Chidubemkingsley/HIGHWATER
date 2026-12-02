@@ -12,18 +12,18 @@ Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold 
 
 **Badge check (this repo):** hook is `BaseHook` + v4 `PoolManager`; tooling is Foundry; `foundry.toml` pins `solc_version = "0.8.30"`; `forge test` reports **99 passed, 0 failed** (the skip is the fork test without an RPC). The narrower judge filter `--match-contract 'Highwater|PriorArt|DemoScoreboard'` reports **83**; `LICENSE` is MIT.
 
-**Evidence box:** `backtest/` ships a real Unichain smoke tape, an offline re-pricing suite with a 5% pool-liquidity share and a published random-range null, and a browser explorer generated from the same model ([`frontend/explorer.html`](frontend/explorer.html)). It is a smoke test, **not** evidence of curation skill; see [`backtest/report.txt`](backtest/report.txt). A 7-day archive tape is required before any skill claim.
+**Evidence box:** `backtest/` ships a real Unichain smoke tape (1,844 swaps / ~1 hour), an offline re-pricing suite with a 5% pool-liquidity share and a published random-range null, and a browser explorer generated from the same model ([`frontend/explorer.html`](frontend/explorer.html)). It is a smoke test, **not** evidence of curation skill; see [`backtest/report.txt`](backtest/report.txt). A 7-day archive tape is required before any skill claim — run `python3 backtest/fetch_subgraph.py 7` (no RPC key needed) or `UNICHAIN_RPC_URL=<archive> FETCH_BATCH=10000 python3 backtest/fetch.py 7`; see [`backtest/README.md`](backtest/README.md) for all five provider options.
 
 **Honesty box:** unaudited research MVP. All scoreboards below are local Foundry against a test `PoolManager` (plus pure math). No mainnet PnL is claimed.
 
 ## Live testnet deployment (Unichain Sepolia, chain 1301)
 
-| Item | Address |
-|---|---|
-| HighwaterHook v8 | `0x87d998953C89ef5db0bfeDc720aB86f61786dA80` |
-| PoolManager (canonical) | `0x00B036B58a818B1BC34d502D3fE730Db729e62AC` |
-| HighwaterKeeper | `0xA9aEe7ccA362Be628cfee1d2c5B1800E55580ff8` |
-| Oracle | hook-native TWAP; `priceOracle == address(0)` (**no external stub**) |
+| Item                    | Address                                                              |
+| ----------------------- | -------------------------------------------------------------------- |
+| HighwaterHook v8        | `0x87d998953C89ef5db0bfeDc720aB86f61786dA80`                         |
+| PoolManager (canonical) | `0x00B036B58a818B1BC34d502D3fE730Db729e62AC`                         |
+| HighwaterKeeper         | `0xA9aEe7ccA362Be628cfee1d2c5B1800E55580ff8`                         |
+| Oracle                  | hook-native TWAP; `priceOracle == address(0)` (**no external stub**) |
 
 Deploy tx: CREATE2 via canonical proxy. The live runtime matches this repo byte-for-byte (`HOOK_ADDRESS=0x87d9… python3 tools/verify_deployment.py` → `MATCH`, 22,683 B, 39 immutable spans masked). Full addresses, tx hashes, pool seed state, and caveats are in [`DEPLOYMENTS.md`](DEPLOYMENTS.md). **This is a testnet demo, not production** — the hook-native TWAP should be cross-checked with a second independent feed before real funds.
 
@@ -40,7 +40,7 @@ HIGHWATER’s pay rule is different:
 | Deposit / withdraw | Users move tokens through the hook; shares mint/burn (`deposit` / `withdraw`) |
 | Curate             | `rebalance` moves the single hook-owned range (`onlyCurator`)                 |
 | Clock              | After `epochDuration`, anyone may call `settleEpoch`                          |
-| Verdict            | `strategyNav` vs `benchmarkNav` (rolling HODL snapshot) at live pool price   |
+| Verdict            | `strategyNav` vs `benchmarkNav` (rolling HODL snapshot) at live pool price    |
 | Pay                | Mint curator shares only on billable alpha above the high-water mark          |
 
 ```text
@@ -71,13 +71,14 @@ Anyone  ── settleEpoch ──────────────┘  (after
 
 Hook flags used: `afterInitialize`, `beforeAddLiquidity`, `beforeRemoveLiquidity`. External `modifyLiquidity` reverts unless `sender == address(this)`.
 
-| Module              | Job                                    | Who holds tokens?                                  | What we actually tested        |
-| ------------------- | -------------------------------------- | -------------------------------------------------- | ------------------------------ |
-| `HighwaterHook`     | custody path + shares + range + settle | Hook pulls/pushes via `unlock` + `CurrencySettler` | Integration suites on local PM |
-| `HighwaterKeeper`   | auto-rebalance when tick leaves range  | n/a                                                | 12 keeper tests                |
-| `HighwaterLib`      | fee + HWM + share math (pure)          | n/a                                                | Unit + 1024-run fuzz           |
-| `NavLib`            | mark inventory to WAD numéraire        | n/a                                                | Unit + used by hook views      |
-| `PriorArtFeeModels` | toy AUM / HWM-only fees for comparison | n/a                                                | `PriorArtComparison` tape      |
+| Module                  | Job                                                                                                                         | Who holds tokens?                                  | What we actually tested        |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------ |
+| `HighwaterHook`         | custody path + shares + range + settle                                                                                      | Hook pulls/pushes via `unlock` + `CurrencySettler` | Integration suites on local PM |
+| `HighwaterKeeper`       | auto-rebalance when tick leaves range                                                                                       | n/a                                                | 12 keeper tests                |
+| `HighwaterV4TwapOracle` | second independent settlement feed — wraps a correlated v4 pool's OZ `V3TruncatedOracleAdapter`; wired via `setPriceOracle` | n/a                                                | 15 unit + 1024-run fuzz        |
+| `HighwaterLib`          | fee + HWM + share math (pure)                                                                                               | n/a                                                | Unit + 1024-run fuzz           |
+| `NavLib`                | mark inventory to WAD numéraire                                                                                             | n/a                                                | Unit + used by hook views      |
+| `PriorArtFeeModels`     | toy AUM / HWM-only fees for comparison                                                                                      | n/a                                                | `PriorArtComparison` tape      |
 
 ---
 
@@ -182,6 +183,24 @@ keeper.computeNewRange()  → (int24 newLower, int24 newUpper)
 keeper.updateHalfWidth(newHalfWidthSpacings)
 ```
 
+**HighwaterV4TwapOracle** (second independent settlement feed, `src/oracles/HighwaterV4TwapOracle.sol`):
+
+```solidity
+// Deploy: point at the V3TruncatedOracleAdapter of a correlated v4 pool
+// (emitted in AdaptersDeployed event when OracleHookWithV3Adapters initializes that pool)
+oracle = new HighwaterV4TwapOracle(truncatedAdapterAddress, twapWindowSeconds);
+hook.setPriceOracle(address(oracle));   // owner wires it; pass address(0) to disable
+
+// IHighwaterOracle — called internally by settleEpoch
+oracle.getReferenceSqrtPriceX96(poolKey) → uint160  // reverts when unavailable
+
+// Immutables
+oracle.adapter()     → IV3TruncatedOracleAdapter
+oracle.twapWindow()  → uint32   // 300–7200 seconds
+```
+
+Settlement is fail-closed: if the oracle reverts, returns 0, or its price diverges from spot by more than `priceDeviationBps`, `settleEpoch` reverts `PriceUntrusted` — retry later, no permanent lock.
+
 ---
 
 ## Run the proofs
@@ -218,19 +237,20 @@ forge test --profile intense --match-contract Highwater -vv
 BASE_RPC_URL=<rpc> forge test --match-contract HighwaterForkSmoke -vv
 ```
 
-| File                                             | Asserts in this repo                                                                                                 |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `HighwaterLib.t.sol` / `HighwaterLib.fuzz.t.sol` | Fee bounds, HWM monotone, post-dilution mark, dust fee does not ratchet (fuzz runs = 1024 default)                   |
-| `PriorArtComparison.t.sol`                       | Same-input fee tape above                                                                                            |
-| `Highwater.t.sol`                                | Deposit, withdraw, rebalance auth, migrate, settle 0 / settle > 0                                                    |
-| `HighwaterKeeper.t.sol`                          | shouldRebalance, computeNewRange, triggerRebalance, guards, disabled keeper, admin                                   |
-| `HighwaterAudit.t.sol`                           | S2 benchmark refresh after migrateStrategy, S3 keeper range covers tick, S5 withdraw EVM revert, S6 curator recovery |
-| `HighwaterAudit.t.sol` (B-series)                | B1 Bunni-class rounding conservation (1024-run fuzz), B2 DAI vault zero-liquidity idle drain not applicable          |
-| `HighwaterSwapAlpha.t.sol`                       | Swaps create alpha vs HODL; settle mints curator shares                                                              |
-| `HighwaterSecurity.t.sol`                        | Double-settle, HWM gate, fee/principal idle split, post-dilution HWM on-chain                                        |
-| `HighwaterThreatPoCs.t.sol`                      | Out-of-range path settles with fee 0; two-LP withdraw conservation soft check                                        |
-| `DemoScoreboard.t.sol`                           | Scripted deposit → rebalance → settle 0 → inject alpha → settle → migrate                                            |
-| `invariant/HighwaterInvariant.t.sol`             | Default **64 runs × 32 depth**; intense profile **256 × 64**                                                         |
+| File                                             | Asserts in this repo                                                                                                                                        |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HighwaterLib.t.sol` / `HighwaterLib.fuzz.t.sol` | Fee bounds, HWM monotone, post-dilution mark, dust fee does not ratchet (fuzz runs = 1024 default)                                                          |
+| `PriorArtComparison.t.sol`                       | Same-input fee tape above                                                                                                                                   |
+| `Highwater.t.sol`                                | Deposit, withdraw, rebalance auth, migrate, settle 0 / settle > 0                                                                                           |
+| `HighwaterKeeper.t.sol`                          | shouldRebalance, computeNewRange, triggerRebalance, guards, disabled keeper, admin                                                                          |
+| `HighwaterAudit.t.sol`                           | S2 benchmark refresh after migrateStrategy, S3 keeper range covers tick, S5 withdraw EVM revert, S6 curator recovery                                        |
+| `HighwaterAudit.t.sol` (B-series)                | B1 Bunni-class rounding conservation (1024-run fuzz), B2 DAI vault zero-liquidity idle drain not applicable                                                 |
+| `HighwaterV4TwapOracle.t.sol`                    | Zero/positive/negative mean tick, floor rounding, adapter revert propagation, constructor guards, PoolKey ignored; 1024-run fuzz sqrtPrice always in-bounds |
+| `HighwaterSwapAlpha.t.sol`                       | Swaps create alpha vs HODL; settle mints curator shares                                                                                                     |
+| `HighwaterSecurity.t.sol`                        | Double-settle, HWM gate, fee/principal idle split, post-dilution HWM on-chain                                                                               |
+| `HighwaterThreatPoCs.t.sol`                      | Out-of-range path settles with fee 0; two-LP withdraw conservation soft check                                                                               |
+| `DemoScoreboard.t.sol`                           | Scripted deposit → rebalance → settle 0 → inject alpha → settle → migrate                                                                                   |
+| `invariant/HighwaterInvariant.t.sol`             | Default **64 runs × 32 depth**; intense profile **256 × 64**                                                                                                |
 
 More notes: [`docs/demos/local-scoreboard.md`](docs/demos/local-scoreboard.md) · [`docs/THREAT_MAP.md`](docs/THREAT_MAP.md) · [`DEPLOYMENTS.md`](DEPLOYMENTS.md).
 
@@ -311,6 +331,8 @@ forge test --match-contract DemoScoreboard -vv
 | -------------------------------------------------------------------------------- | ------------------------------------------------- |
 | [`src/HighwaterHook.sol`](src/HighwaterHook.sol)                                 | Hook + vault + settle                             |
 | [`src/HighwaterKeeper.sol`](src/HighwaterKeeper.sol)                             | Auto-rebalance keeper                             |
+| [`src/oracles/HighwaterV4TwapOracle.sol`](src/oracles/HighwaterV4TwapOracle.sol) | Second independent settlement feed                |
+| [`src/interfaces/IHighwaterOracle.sol`](src/interfaces/IHighwaterOracle.sol)     | Oracle adapter interface                          |
 | [`src/libraries/NavLib.sol`](src/libraries/NavLib.sol)                           | Price mark helpers                                |
 | [`src/libraries/HighwaterLib.sol`](src/libraries/HighwaterLib.sol)               | Fee / HWM / shares                                |
 | [`src/comparators/PriorArtFeeModels.sol`](src/comparators/PriorArtFeeModels.sol) | Comparison toys                                   |
