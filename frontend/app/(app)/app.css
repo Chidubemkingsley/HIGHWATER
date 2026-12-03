@@ -1,0 +1,136 @@
+/* HIGHWATER app — vault UI */
+
+.appheader {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  padding: 0.9rem var(--gutter);
+  background: var(--ground);
+  border-bottom: var(--rule);
+}
+.appheader .lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--display);
+  font-weight: 700;
+  font-stretch: 125%;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  font-size: 0.95rem;
+  margin-right: auto;
+}
+.lockup-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px; height: 24px;
+  border: 1px solid var(--signal);
+  color: var(--signal);
+  font-size: 0.65rem;
+  letter-spacing: 0.05em;
+}
+.appheader nav {
+  display: flex;
+  gap: 1.5rem;
+  font-family: var(--mono);
+  font-size: var(--t-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.appmain {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 3rem var(--gutter) 6rem;
+}
+
+/* Stat row */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1px;
+  background: var(--hairline);
+  border: var(--rule);
+  margin-bottom: 2rem;
+}
+.stat-cell {
+  background: var(--ground);
+  padding: 1.1rem 1.25rem;
+}
+.stat-cell .label { margin-bottom: 0.4rem; }
+.stat-cell .value { font-family: var(--mono); font-size: 1.05rem; color: var(--ink); }
+.stat-cell .value.sig { color: var(--signal); }
+
+/* Section header */
+.section-head { margin: 2.5rem 0 1rem; display: flex; align-items: baseline; gap: 1rem; }
+.section-head h2 { font-family: var(--display); font-size: 0.85rem; font-weight: 700; font-stretch: 125%; letter-spacing: 0.08em; text-transform: uppercase; margin: 0; color: var(--ink); }
+
+/* Table */
+.ledger { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.ledger th { text-align: left; padding: 0.5rem 0.75rem; font-family: var(--mono); font-size: var(--t-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); border-bottom: var(--rule); }
+.ledger td { padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--hairline); font-family: var(--mono); color: var(--muted); }
+.ledger td.ink { color: var(--ink); }
+.ledger td.sig { color: var(--signal); }
+.ledger td.alt { color: var(--alert); }
+.ledger tr:last-child td { border-bottom: none; }
+
+/* Button */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1.25rem;
+  background: transparent;
+  border: var(--rule);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--t-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.3s var(--ease-out), color 0.3s var(--ease-out);
+}
+.btn:hover { border-color: var(--signal); color: var(--signal); }
+.btn.primary { border-color: var(--signal); color: var(--signal); }
+.btn.primary:hover { background: var(--signal); color: var(--ground); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Connect prompt */
+.connect-prompt {
+  border: var(--rule);
+  padding: 2rem;
+  text-align: center;
+  color: var(--muted);
+  margin: 2rem 0;
+}
+.connect-prompt p { margin: 0 0 1rem; }
+
+/* Input row */
+.input-row { display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap; margin-bottom: 1rem; }
+.field { display: flex; flex-direction: column; gap: 0.35rem; }
+.field label { font-family: var(--mono); font-size: var(--t-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.field input {
+  background: var(--ground-lift);
+  border: var(--rule);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  padding: 0.55rem 0.75rem;
+  width: 12rem;
+  outline: none;
+  transition: border-color 0.3s;
+}
+.field input:focus { border-color: var(--signal); }
+
+/* Status line */
+.status { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); margin-top: 0.75rem; min-height: 1.2em; }
+.status.ok  { color: var(--signal); }
+.status.err { color: var(--alert); }
+
+/* Epoch progress bar */
+.epoch-bar { height: 2px; background: var(--hairline); margin: 0.5rem 0 1.5rem; overflow: hidden; }
+.epoch-bar > i { display: block; height: 100%; background: var(--signal); transition: width 1s linear; }
