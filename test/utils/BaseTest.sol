@@ -17,7 +17,8 @@ contract BaseTest is Test, Deployers {
 
     SpotPriceOracle internal spotOracle;
 
-    /// @dev Wire the test-only spot oracle so settlement is not fail-closed.
+    /// @dev Wire the test-only spot oracle as the external fallback. Tests that create
+    ///      internal observations still use the hook's internal TWAP first.
     function _enableSpotOracle(HighwaterHook hook) internal {
         if (address(spotOracle) == address(0)) spotOracle = new SpotPriceOracle(poolManager);
         hook.setPriceOracle(address(spotOracle));

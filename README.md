@@ -2,17 +2,17 @@
 
 **Managers don’t get paid for managing. They get paid for beating the LP they replaced.**
 
-Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold ERC-20 vault shares (`HWTR`) while a curator sets the active tick range. When an epoch ends, `settleEpoch` marks the live book against a HODL snapshot of the inventory at the last capital change (using the pool’s `sqrtPriceX96`). The curator earns fee shares only if that mark shows alpha **and** NAV per share clears a high-water mark. Capital entering or leaving mid-epoch is never counted as alpha.
+Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold ERC-20 vault shares (`HWTR`) while a curator sets the active tick range. When an epoch ends, `settleEpoch` marks the live book against a HODL snapshot of the inventory at the last capital change, using the settlement reference price (the hook’s internal TWAP, with an optional external fallback). The curator earns fee shares only if that mark shows alpha **and** NAV per share clears a high-water mark. Capital entering or leaving mid-epoch is never counted as alpha.
 
 [![Uniswap v4](https://img.shields.io/badge/Uniswap-v4%20hook-FF007A.svg?logo=uniswap)](https://docs.uniswap.org/contracts/v4/overview)
 [![Foundry](https://img.shields.io/badge/Built%20with-Foundry-FFDB1C.svg)](https://getfoundry.sh/)
 [![Solidity](https://img.shields.io/badge/Solidity-0.8.30-363636.svg?logo=solidity)](https://soliditylang.org/)
-[![Tests](https://img.shields.io/badge/tests-91%20passing-3FB950.svg)](#run-the-proofs)
+[![Tests](https://img.shields.io/badge/tests-117%20passing-3FB950.svg)](#run-the-proofs)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Badge check (this repo):** hook is `BaseHook` + v4 `PoolManager`; tooling is Foundry; `foundry.toml` pins `solc_version = "0.8.30"`; `forge test` reports **99 passed, 0 failed** (the skip is the fork test without an RPC). The narrower judge filter `--match-contract 'Highwater|PriorArt|DemoScoreboard'` reports **83**; `LICENSE` is MIT.
+**Badge check (this repo):** hook is `BaseHook` + v4 `PoolManager`; tooling is Foundry; `foundry.toml` pins `solc_version = "0.8.30"`; `forge test` reports **117 passed, 0 failed** with `UNICHAIN_SEPOLIA_RPC_URL` set (the fork test skips loudly without it). The narrower judge filter `--match-contract 'Highwater|PriorArt|DemoScoreboard'` reports **105**; `LICENSE` is MIT.
 
-**Evidence box:** `backtest/` ships a real Unichain smoke tape (1,844 swaps / ~1 hour), an offline re-pricing suite with a 5% pool-liquidity share and a published random-range null, and a browser explorer generated from the same model ([`frontend/explorer.html`](frontend/explorer.html)). It is a smoke test, **not** evidence of curation skill; see [`backtest/report.txt`](backtest/report.txt). A 7-day archive tape is required before any skill claim — run `python3 backtest/fetch_subgraph.py 7` (no RPC key needed) or `UNICHAIN_RPC_URL=<archive> FETCH_BATCH=10000 python3 backtest/fetch.py 7`; see [`backtest/README.md`](backtest/README.md) for all five provider options.
+**Evidence box:** `backtest/` ships a real Unichain smoke tape (1,844 swaps from two ~1-hour windows 96 h apart), an offline re-pricing suite with a 5% pool-liquidity share and a published random-range null, and a browser explorer generated from the same model ([`frontend/explorer.html`](frontend/explorer.html)). It is a smoke test, **not** evidence of curation skill; see [`backtest/report.txt`](backtest/report.txt). A 7-day archive tape is required before any skill claim — run `GRAPH_API_KEY=<key> python3 backtest/fetch_subgraph.py 7` or `UNICHAIN_RPC_URL=<archive> FETCH_BATCH=10000 python3 backtest/fetch.py 7`; see [`backtest/README.md`](backtest/README.md) for all five provider paths.
 
 **Honesty box:** unaudited research MVP. All scoreboards below are local Foundry against a test `PoolManager` (plus pure math). No mainnet PnL is claimed.
 
@@ -25,7 +25,7 @@ Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold 
 | HighwaterKeeper         | `0xA9aEe7ccA362Be628cfee1d2c5B1800E55580ff8`                         |
 | Oracle                  | hook-native TWAP; `priceOracle == address(0)` (**no external stub**) |
 
-Deploy tx: CREATE2 via canonical proxy. The live runtime matches this repo byte-for-byte (`HOOK_ADDRESS=0x87d9… python3 tools/verify_deployment.py` → `MATCH`, 22,683 B, 39 immutable spans masked). Full addresses, tx hashes, pool seed state, and caveats are in [`DEPLOYMENTS.md`](DEPLOYMENTS.md). **This is a testnet demo, not production** — the hook-native TWAP should be cross-checked with a second independent feed before real funds.
+Deploy tx: CREATE2 via canonical proxy. The live runtime matches this repo byte-for-byte (`HOOK_ADDRESS=0x87d9… python3 tools/verify_deployment.py` → `MATCH`, 22,683 B, 39 immutable spans masked). Full addresses, tx hashes, pool seed state, and caveats are in [`DEPLOYMENTS.md`](DEPLOYMENTS.md). **This is a testnet demo, not production** — the live hook uses its internal TWAP. The optional external fallback (`HighwaterV4TwapOracle`) is in-tree but not wired (`priceOracle == address(0)`); it is a liveness fallback, not an agreement check. A production ETH/USDC deployment should add a Chainlink adapter plus a freshness/heartbeat guard.
 
 ---
 
@@ -69,13 +69,13 @@ Owner   ── migrateStrategy / setCurator / setKeeper / transferOwnership
 Anyone  ── settleEpoch ──────────────┘  (after epochDuration)
 ```
 
-Hook flags used: `afterInitialize`, `beforeAddLiquidity`, `beforeRemoveLiquidity`. External `modifyLiquidity` reverts unless `sender == address(this)`.
+Hook flags used: `afterInitialize`, `beforeAddLiquidity`, `beforeRemoveLiquidity`, `beforeSwap`. External `modifyLiquidity` reverts unless `sender == address(this)`.
 
 | Module                  | Job                                                                                                                         | Who holds tokens?                                  | What we actually tested        |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------ |
 | `HighwaterHook`         | custody path + shares + range + settle                                                                                      | Hook pulls/pushes via `unlock` + `CurrencySettler` | Integration suites on local PM |
 | `HighwaterKeeper`       | auto-rebalance when tick leaves range                                                                                       | n/a                                                | 12 keeper tests                |
-| `HighwaterV4TwapOracle` | second independent settlement feed — wraps a correlated v4 pool's OZ `V3TruncatedOracleAdapter`; wired via `setPriceOracle` | n/a                                                | 15 unit + 1024-run fuzz        |
+| `HighwaterV4TwapOracle` | optional external fallback — wraps a correlated v4 pool's OZ `V3TruncatedOracleAdapter`; owner-wireable via `setPriceOracle`, not wired on the live demo | n/a                                                | 15 unit/fuzz + 3 hook integration |
 | `HighwaterLib`          | fee + HWM + share math (pure)                                                                                               | n/a                                                | Unit + 1024-run fuzz           |
 | `NavLib`                | mark inventory to WAD numéraire                                                                                             | n/a                                                | Unit + used by hook views      |
 | `PriorArtFeeModels`     | toy AUM / HWM-only fees for comparison                                                                                      | n/a                                                | `PriorArtComparison` tape      |
@@ -109,7 +109,7 @@ Source: [`src/HighwaterHook.sol`](src/HighwaterHook.sol).
 
 ## Settlement math (what earns the curator)
 
-**Settlement price is oracle-anchored.** v4 has no built-in oracle, so `setPriceOracle` wires an `IHighwaterOracle` adapter (production: a two-source feed, e.g. Chainlink-compatible price verified by a deep v3 TWAP). `settleEpoch` values the position and the HODL benchmark at the **reference price**, and checks spot against it; if the oracle is absent, reverts, returns zero, or deviates beyond `priceDeviationBps` (default 5%, cap 20%), the epoch settles with **fee = 0** — fail closed. `previewSettle()` remains spot-based and does not include the poke.
+**Settlement price is oracle-anchored.** v4 has no built-in oracle. The hook’s primary reference is its own jump-clamped TWAP, built from per-block observations on swaps and liquidity changes. `setPriceOracle` optionally wires an `IHighwaterOracle` fallback, consulted only when the internal TWAP returns 0 (for example, a young or quiet pool). `settleEpoch` values the position and the HODL benchmark at the **reference price**, and checks spot against it. If no trusted reference exists — internal TWAP unavailable, fallback reverts or returns zero, or spot deviates beyond `priceDeviationBps` (default 5%, cap 20%) — `settleEpoch` reverts `PriceUntrusted` without rolling the epoch. `previewSettle()` uses the same reference path and returns fee 0 when the price is untrusted; it does not poke.
 
 On `settleEpoch` (when liquidity > 0 the hook first pokes with `liquidityDelta = 0` to realize fees into idle):
 
@@ -183,15 +183,17 @@ keeper.computeNewRange()  → (int24 newLower, int24 newUpper)
 keeper.updateHalfWidth(newHalfWidthSpacings)
 ```
 
-**HighwaterV4TwapOracle** (second independent settlement feed, `src/oracles/HighwaterV4TwapOracle.sol`):
+**HighwaterV4TwapOracle** (optional external fallback, `src/oracles/HighwaterV4TwapOracle.sol`):
 
 ```solidity
 // Deploy: point at the V3TruncatedOracleAdapter of a correlated v4 pool
-// (emitted in AdaptersDeployed event when OracleHookWithV3Adapters initializes that pool)
+// (emitted in AdaptersDeployed when OracleHookWithV3Adapters creates that pool).
+// The adapter cannot attach to an existing canonical pool, so the reference pool
+// must be newly created and seeded. Verify its pair/order/decimals match yours.
 oracle = new HighwaterV4TwapOracle(truncatedAdapterAddress, twapWindowSeconds);
-hook.setPriceOracle(address(oracle));   // owner wires it; pass address(0) to disable
+hook.setPriceOracle(address(oracle));   // optional; pass address(0) to disable
 
-// IHighwaterOracle — called internally by settleEpoch
+// IHighwaterOracle — consulted by settleEpoch only if the internal TWAP is 0
 oracle.getReferenceSqrtPriceX96(poolKey) → uint160  // reverts when unavailable
 
 // Immutables
@@ -199,7 +201,7 @@ oracle.adapter()     → IV3TruncatedOracleAdapter
 oracle.twapWindow()  → uint32   // 300–7200 seconds
 ```
 
-Settlement is fail-closed: if the oracle reverts, returns 0, or its price diverges from spot by more than `priceDeviationBps`, `settleEpoch` reverts `PriceUntrusted` — retry later, no permanent lock.
+The feed is **not** an agreement check and does not override the internal TWAP. Settlement remains fail-closed: if no trusted reference exists, or the chosen reference diverges from spot by more than `priceDeviationBps`, `settleEpoch` reverts `PriceUntrusted` — retry later, no permanent lock. The oracle ignores `PoolKey`; the deployer must verify the reference pool matches the hook pool.
 
 ---
 
@@ -208,8 +210,8 @@ Settlement is fail-closed: if the oracle reverts, returns 0, or its price diverg
 ```bash
 forge install
 forge build
-forge test                                                       # expect 99 passed
-forge test --match-contract 'Highwater|PriorArt|DemoScoreboard'   # optional narrower filter: 83 passes
+forge test                                                       # expect 117 passed (fork test skips without an RPC)
+forge test --match-contract 'Highwater|PriorArt|DemoScoreboard'   # optional narrower filter: 105 passes
 ```
 
 Useful slices:
@@ -245,7 +247,7 @@ BASE_RPC_URL=<rpc> forge test --match-contract HighwaterForkSmoke -vv
 | `HighwaterKeeper.t.sol`                          | shouldRebalance, computeNewRange, triggerRebalance, guards, disabled keeper, admin                                                                          |
 | `HighwaterAudit.t.sol`                           | S2 benchmark refresh after migrateStrategy, S3 keeper range covers tick, S5 withdraw EVM revert, S6 curator recovery                                        |
 | `HighwaterAudit.t.sol` (B-series)                | B1 Bunni-class rounding conservation (1024-run fuzz), B2 DAI vault zero-liquidity idle drain not applicable                                                 |
-| `HighwaterV4TwapOracle.t.sol`                    | Zero/positive/negative mean tick, floor rounding, adapter revert propagation, constructor guards, PoolKey ignored; 1024-run fuzz sqrtPrice always in-bounds |
+| `HighwaterV4TwapOracle.t.sol` / `...Integration.t.sol` | Zero/positive/negative mean tick, floor rounding, adapter revert propagation, constructor guards, PoolKey ignored, 1024-run fuzz; hook-level fallback, divergence fail-closed, and internal-TWAP precedence |
 | `HighwaterSwapAlpha.t.sol`                       | Swaps create alpha vs HODL; settle mints curator shares                                                                                                     |
 | `HighwaterSecurity.t.sol`                        | Double-settle, HWM gate, fee/principal idle split, post-dilution HWM on-chain                                                                               |
 | `HighwaterThreatPoCs.t.sol`                      | Out-of-range path settles with fee 0; two-LP withdraw conservation soft check                                                                               |
@@ -266,7 +268,7 @@ forge script script/00_DeployHighwater.s.sol \
   --broadcast
 ```
 
-Script mines CREATE2 for the three permission flags and deploys `HighwaterHook`. Env overrides: `CURATOR`, `EPOCH_DURATION`, `PERFORMANCE_FEE_BPS`, `NUMERAIRE_IS_TOKEN1`, `PRICE_ORACLE` (address of an `IHighwaterOracle` adapter; without it, `settleEpoch` reverts `PriceUntrusted`).
+Script mines CREATE2 for the permission flags and deploys `HighwaterHook`. Env overrides: `CURATOR`, `EPOCH_DURATION`, `PERFORMANCE_FEE_BPS`, `NUMERAIRE_IS_TOKEN1`, `PRICE_ORACLE` (optional `IHighwaterOracle` fallback; the internal TWAP is primary).
 
 For a real chain, set `TOKEN0`, `TOKEN1` and `HOOK_ADDRESS`, then initialize and seed through the hook (PositionManager cannot add through the gate):
 
@@ -277,11 +279,13 @@ export TOKEN0=<currency0> TOKEN1=<currency1>
 forge script script/04_InitializeAndDeposit.s.sol --rpc-url $UNICHAIN_SEPOLIA_RPC_URL --private-key <KEY> --broadcast
 forge script script/05_DeployKeeper.s.sol --rpc-url $UNICHAIN_SEPOLIA_RPC_URL --private-key <KEY> --broadcast
 
-# Optional liveness bot (the on-chain calls are permissionless; the bot is not a requirement)
-cd bot && npm i && PRIVATE_KEY=<KEY> HOOK_ADDRESS=<hook> KEEPER_ADDRESS=<keeper> node keeper.mjs
+# Optional liveness bot (on-chain calls are permissionless; the bot is not a requirement).
+# It pokes on an interval to keep the internal TWAP fresh, then settles matured epochs.
+# KEEPER_ADDRESS is optional; without it the bot only pokes/settles.
+cd bot && npm i && PRIVATE_KEY=<KEY> HOOK_ADDRESS=<hook> [KEEPER_ADDRESS=<keeper>] node keeper.mjs
 ```
 
-Live Unichain Sepolia addresses, tx hashes and the byte-level verification result are recorded in [`DEPLOYMENTS.md`](DEPLOYMENTS.md). The oracle on that deployment is a **test-only spot stub**.
+Live Unichain Sepolia addresses, tx hashes and the byte-level verification result are recorded in [`DEPLOYMENTS.md`](DEPLOYMENTS.md). The live deployment uses its **internal TWAP**; `priceOracle == address(0)` (no external stub).
 
 ---
 
@@ -290,12 +294,12 @@ Live Unichain Sepolia addresses, tx hashes and the byte-level verification resul
 See [`docs/THREAT_MAP.md`](docs/THREAT_MAP.md).
 
 - Unaudited — do not put real funds in.
-- 99 Foundry tests passing; invariants cover HWM, fee ≤ alpha (preview), dead shares, live shares ⇒ NAV > 0.
+- 117 Foundry tests passing; invariants cover HWM, fee ≤ alpha (preview), dead shares, live shares ⇒ NAV > 0.
 - Fee math caps billable alpha; HWM only rises on a nonzero fee and uses post-dilution NAV/share.
 - Accrued swap fees are not paid entirely to the withdrawing user; they enter idle and are shared.
 - Performance pay is share minting to `curator`, not a `donate` to in-range LPs.
 - Only the hook may change the curated liquidity; `rebalance` is curator-gated; `keeperRebalance` is keeper-gated (only fires when tick is outside the active range); migration is owner-gated.
-- Settlement reads an `IHighwaterOracle` reference price when configured and fails closed (fee 0) when it is missing, reverting, zero, or spot-deviant beyond `priceDeviationBps`; `previewSettle` remains spot-based.
+- Settlement uses the internal TWAP first and an optional `IHighwaterOracle` fallback only when the internal TWAP is 0. If no trusted reference exists, or the chosen reference is spot-deviant beyond `priceDeviationBps`, `settleEpoch` reverts `PriceUntrusted` (no epoch roll); `previewSettle` returns fee 0 in that case.
 - Owner/curator can still choose a harmful range or migrate curation; LPs’ recourse is withdraw.
 - Keeper can only call `keeperRebalance` when the tick is out of range, and the new range must contain the current tick (enforced on-chain) — a compromised keeper cannot move the position to a tick-free zone.
 - `migrateStrategy` with `doRebalance=true` refreshes the HODL benchmark to the post-migration inventory, preventing spurious alpha from a forced range change. (S2 fix.)
@@ -321,7 +325,7 @@ forge test --match-contract DemoScoreboard -vv
 - HODL bench ignores “what a static full-range LP would have earned in fees.” That is intentional simplicity.
 - Short `epochDuration` values are noisy.
 - Swap-alpha tests show fees _can_ beat HODL; they do not prove every rebalance is skill.
-- No Sepolia/Base vault deployment receipts in-tree yet.
+- Sepolia deployment receipts are in [`DEPLOYMENTS.md`](DEPLOYMENTS.md); Base is not deployed.
 
 ---
 
@@ -331,7 +335,7 @@ forge test --match-contract DemoScoreboard -vv
 | -------------------------------------------------------------------------------- | ------------------------------------------------- |
 | [`src/HighwaterHook.sol`](src/HighwaterHook.sol)                                 | Hook + vault + settle                             |
 | [`src/HighwaterKeeper.sol`](src/HighwaterKeeper.sol)                             | Auto-rebalance keeper                             |
-| [`src/oracles/HighwaterV4TwapOracle.sol`](src/oracles/HighwaterV4TwapOracle.sol) | Second independent settlement feed                |
+| [`src/oracles/HighwaterV4TwapOracle.sol`](src/oracles/HighwaterV4TwapOracle.sol) | Optional external settlement fallback             |
 | [`src/interfaces/IHighwaterOracle.sol`](src/interfaces/IHighwaterOracle.sol)     | Oracle adapter interface                          |
 | [`src/libraries/NavLib.sol`](src/libraries/NavLib.sol)                           | Price mark helpers                                |
 | [`src/libraries/HighwaterLib.sol`](src/libraries/HighwaterLib.sol)               | Fee / HWM / shares                                |

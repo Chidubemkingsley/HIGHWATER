@@ -7,63 +7,63 @@ import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {IHighwaterOracle} from "../interfaces/IHighwaterOracle.sol";
 
 /// @title HighwaterV4TwapOracle
-/// @notice Second independent price feed for HIGHWATER epoch settlement.
+/// @notice Optional external fallback price feed for HIGHWATER epoch settlement.
 ///
-/// @dev Architecture decision (grounded in research):
+/// @dev Important semantics:
 ///
-///   HIGHWATER's hook already has a first oracle: a 128-slot jump-clamped TWAP ring
-///   buffer that records one tick per block on `beforeSwap`. This is the same pattern
-///   as Uniswap's own truncated oracle hook:
-///   https://blog.uniswap.org/uniswap-v4-truncated-oracle-hook
+///   HIGHWATER's primary oracle is its own 128-slot, jump-clamped TWAP ring buffer,
+///   which records one tick per block on swaps and liquidity changes. That internal
+///   TWAP is always consulted first by `_settlePrice()`.
 ///
-///   The settlement path (`_settlePrice`) requires a SECOND independent source to agree
-///   with the hook's internal TWAP before minting curator fees. This contract provides
-///   that second source.
+///   This contract is a FALLBACK, not an agreement check. `_settlePrice()` calls it
+///   only when the internal TWAP returns 0 (e.g. the pool is too young or too quiet to
+///   have two observations inside `oracleWindowSeconds`). Once the internal TWAP is
+///   available, this feed is ignored. The hook still applies its spot-vs-reference
+///   deviation check to whichever price it uses.
 ///
-///   Source selection:
-///   - Chainlink does not have an ETH/USD feed on Unichain mainnet (chain 130) as of
-///     the time of writing. The feed catalogue at data.chain.link confirms no Unichain
-///     entry. Using a non-existent feed would cause permanent settlement failure.
-///   - Pyth is a pull oracle (the caller must supply a fresh price attestation on each
-///     call). That does not fit a permissionless `settleEpoch()` path where no caller
-///     supplies signed data.
+///   Design rationale:
+///   - Chainlink publishes ETH/USD on Unichain. The mainnet feed is
+///     0xBcE70e194940a157f3A80566505a7E96f5238CCa (18 decimals); the Sepolia feed is
+///     0xd9c93081210dFc33326B2af4C2c11848095E6a9a (8 decimals). A Chainlink adapter is
+///     a viable production alternative for an ETH/USDC deployment, but it is not wired
+///     here because the live demo pair is a mock-token pair.
+///   - Pyth is a pull oracle; it does not fit a permissionless `settleEpoch()` path
+///     where no caller supplies signed data.
 ///   - The OpenZeppelin uniswap-hooks library ships `BaseOracleHook` and
-///     `V3TruncatedOracleAdapter` (already installed at lib/uniswap-hooks/src/oracles/).
-///     These expose a v3-compatible `observe()` from any v4 pool that runs the OZ oracle
-///     hook. A second v4 pool for the SAME pair (e.g. 30bp ETH/USDC vs 5bp ETH/USDC)
-///     with an `OracleHookWithV3Adapters` hook deployed provides a source that:
-///     (a) is on-chain and view-callable — no signed payloads needed
-///     (b) is independent of the HIGHWATER hook's own ring buffer
-///     (c) would require an attacker to simultaneously manipulate two separate v4 pools
-///         for the same pair, which is capital-prohibitive
-///     (d) uses the same clamped-TWAP arithmetic, so the two sources are comparable
-///         without decimal conversion
+///     `V3TruncatedOracleAdapter` (lib/uniswap-hooks/src/oracles/). A second v4 pool
+///     for the same pair, running `OracleHookWithV3Adapters`, exposes a v3-compatible
+///     `observe()` that is on-chain and view-callable. This contract wraps that adapter.
 ///
-///   This is the same two-source pattern documented at:
-///   https://inflexion.mintlify.app/security/forks
-///   ...but without the fatal flaw described there: settlement DOES NOT revert forever
-///   on divergence — it reverts with `PriceUntrusted` and can be retried once prices
-///   converge. The epoch deadline stays open.
+///   Security properties and limits:
+///   (a) The reference pool is fixed at construction. This contract ignores the
+///       `PoolKey` argument entirely; the deployer MUST verify that the reference pool's
+///       currency pair, order, fee tier, and decimals match the HIGHWATER pool. A
+///       mismatched reference is not detected on-chain.
+///   (b) It is independent of HIGHWATER's ring buffer, but it is still a v4 pool TWAP
+///       and can be manipulated if the reference pool is shallow. Seed the reference
+///       pool with enough liquidity before relying on it.
+///   (c) `OracleHookWithV3Adapters` deploys its adapter for a NEW v4 pool. It cannot
+///       attach to an existing canonical pool because the hook address is part of the
+///       v4 PoolId; a reference pool must be created and seeded.
+///   (d) This contract does not enforce agreement with the internal TWAP. If the
+///       internal TWAP is unavailable, the feed is used subject to the hook's
+///       `priceDeviationBps` spot check.
 ///
 ///   Deployment:
-///   1. Deploy an `OracleHookWithV3Adapters` hook on the reference pool (e.g., the
-///      30bp ETH/USDC pool on Unichain mainnet).
-///   2. Deploy `HighwaterV4TwapOracle(truncatedAdapter, twapWindow)`.
-///   3. Call `hook.setPriceOracle(address(feed))` on the HIGHWATER hook.
-///
-///   The `truncatedAdapter` address is emitted in the `AdaptersDeployed` event when the
-///   `OracleHookWithV3Adapters` hook initializes the reference pool.
+///   1. Deploy an `OracleHookWithV3Adapters` hook and create/seed the reference pool.
+///   2. Read the adapter address from the `AdaptersDeployed` event.
+///   3. Deploy `HighwaterV4TwapOracle(truncatedAdapter, twapWindow)`.
+///   4. Call `hook.setPriceOracle(address(feed))` on the HIGHWATER hook.
 ///
 /// Sources:
 ///   - OZ BaseOracleHook + V3TruncatedOracleAdapter:
 ///     lib/uniswap-hooks/src/oracles/panoptic/ (installed, v1.2.0)
 ///   - TickMath.getSqrtPriceAtTick: v4-core (installed)
-///   - Two-source settlement pattern:
-///     https://inflexion.mintlify.app/security/price-pinning
+///   - Chainlink ETH/USD Unichain feed:
+///     https://data.chain.link/feeds/unichain/unichain/eth-usd-svr
+///     (addresses and decimals also confirmed by `latestRoundData()` on chain 130/1301)
 ///   - Truncated oracle design:
 ///     https://blog.uniswap.org/uniswap-v4-truncated-oracle-hook
-///   - Why sqrtPriceX96 not slot0:
-///     https://www.kucoin.com/news/insight/UNI/69b333292a5f3000074b052f
 
 /// @notice Minimal interface for the OZ V3TruncatedOracleAdapter's `observe` method.
 /// @dev The full adapter ships at lib/uniswap-hooks/src/oracles/panoptic/adapters/.
@@ -130,14 +130,13 @@ contract HighwaterV4TwapOracle is IHighwaterOracle {
     // ─────────────────────────────────────────────────────────────────────────
 
     /// @notice Returns the truncated TWAP sqrtPriceX96 from the reference pool.
-    /// @dev Reverts (returning 0 to the hook's try/catch) when:
-    ///      - the adapter has fewer than 2 observations (pool too young)
-    ///      - `observe` itself reverts (cardinality too low, window too old)
-    ///      - arithmetic overflows (should not happen in practice with clamped ticks)
+    /// @dev Reverts when the adapter has too few observations, `observe` reverts, or
+    ///      arithmetic overflows. The hook's try/catch treats a revert as "fallback
+    ///      unavailable" and fails closed.
     ///
     ///      The `PoolKey` parameter is accepted for interface compliance but ignored:
-    ///      the reference pool is fixed at construction time. The hook cross-checks
-    ///      this result against its own TWAP; the currency pair must match.
+    ///      the reference pool is fixed at construction time. There is no on-chain check
+    ///      that the reference pool matches the hook's pool; the deployer must verify it.
     function getReferenceSqrtPriceX96(PoolKey calldata /* key */ )
         external
         view

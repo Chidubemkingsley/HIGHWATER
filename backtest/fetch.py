@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Fetch real Uniswap v4 ETH/USDC swaps on Unichain mainnet via JSON-RPC eth_getLogs.
 
-This is the SECONDARY fetch path. For most users, fetch_subgraph.py is easier
-(no RPC key required). Use this script when you have a paid archive RPC and want
-to cross-check raw log data against the subgraph output.
+This is the raw-log path. Use it when you have an archive RPC and need true
+per-swap active liquidity; the subgraph path (fetch_subgraph.py) requires a Graph
+API key and can only approximate liquidity from the pool snapshot.
 
 Sources (verified 2026-11-26):
   - Uniswap v4 deployments: PoolManager 0x1F98400000000000000000000000000000000004 (chain 130)
@@ -58,7 +58,7 @@ RPC = os.environ.get("UNICHAIN_RPC_URL", "https://unichain-rpc.publicnode.com")
 POOL_MANAGER = "0x1f98400000000000000000000000000000000004"
 POOL_ID = "3258f413c7a88cda2fa8709a589d221a80f6574f63df5a5b6774485d8acc39d9"
 SWAP_TOPIC = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f"
-BATCH = int(os.environ.get("FETCH_BATCH", "1000"))  # paid providers: up to 10000; public: use 100
+BATCH = int(os.environ.get("FETCH_BATCH", "100"))  # public RPC caps ~100; paid providers: up to 10000
 BLOCKS = int(os.environ.get("UNICHAIN_BLOCKS", "0"))  # 0 => days * 86_400
 OUT = os.path.join(os.path.dirname(__file__), "swaps_eth_usdc_5bp.csv.gz")
 STATE = os.path.join(os.path.dirname(__file__), "fetch_state.json")
@@ -122,8 +122,9 @@ def main():
     if os.path.exists(STATE):
         saved = json.load(open(STATE))
         start = max(start, saved.get("next_block", start))
-    fh = gzip.open(OUT, "at", encoding="utf-8") if os.path.exists(OUT) else gzip.open(OUT, "wt", encoding="utf-8")
-    if fh.tell() == 0:
+    exists = os.path.exists(OUT) and os.path.getsize(OUT) > 0
+    fh = gzip.open(OUT, "at", encoding="utf-8") if exists else gzip.open(OUT, "wt", encoding="utf-8")
+    if not exists:
         fh.write("block,txIndex,logIndex,sender,amount0,amount1,sqrtPriceX96,liquidity,tick,fee,timestamp\n")
     block_ts = {}
     cur = start

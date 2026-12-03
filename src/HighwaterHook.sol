@@ -611,8 +611,9 @@ contract HighwaterHook is BaseHook, ERC20, IUnlockCallback, ReentrancyGuardTrans
         _snapshotBenchmarkAtPrice(markPriceX96);
     }
 
-    /// @notice Owner sets the settlement oracle. Pass address(0) to disable settlement
-    ///         (settleEpoch reverts until an oracle is configured).
+    /// @notice Owner sets the optional external settlement fallback. Pass address(0) to
+    ///         disable it. The hook's internal TWAP remains the primary source; the
+    ///         external oracle is consulted only when the internal TWAP returns 0.
     function setPriceOracle(address newOracle) external onlyOwner {
         if (newOracle != address(0) && newOracle.code.length == 0) revert InvalidOracle();
         address old = address(priceOracle);
@@ -959,7 +960,7 @@ contract HighwaterHook is BaseHook, ERC20, IUnlockCallback, ReentrancyGuardTrans
         // Primary: our own jump-clamped, time-weighted v4 observation oracle.
         uint160 referenceX96 = _oracleSqrtPriceX96();
 
-        // Optional external override (e.g. a future two-source adapter).
+        // Optional external fallback, used only when the internal TWAP is unavailable.
         if (referenceX96 == 0 && address(priceOracle) != address(0)) {
             try priceOracle.getReferenceSqrtPriceX96(_poolKey) returns (uint160 externalRef) {
                 referenceX96 = externalRef;

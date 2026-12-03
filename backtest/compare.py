@@ -98,12 +98,13 @@ def load_tape():
             if len(p) < 11:
                 continue
             rows.append({
-                "block": int(p[0]), "ts": int(p[10]),
+                "block": int(p[0]), "tx": int(p[1]), "log": int(p[2]), "ts": int(p[10]),
                 "a0": int(p[4]), "a1": int(p[5]),
                 "sqrt": int(p[6]), "liq": int(p[7]), "tick": int(p[8]),
                 "sender": p[3],
             })
-    rows.sort(key=lambda r: (r["block"], r["ts"]))
+    # Execution order within a block is transaction index, then log index.
+    rows.sort(key=lambda r: (r["block"], r["tx"], r["log"]))
     return rows
 
 
@@ -131,8 +132,11 @@ def run_epoch(ep, center, halfwidth, hwm, full_range=False, seed_fee_bps=None):
     sqrt_lo, sqrt_hi = tick_sqrt(lo), tick_sqrt(hi)
     # Size from a two-sided deposit: 1 WETH of token0 plus its value in USDC.
     # Model a realistic curated position: a fixed fraction of observed pool liquidity,
-    # not a tiny position credited with 100% of pool fees.
-    liq = first["liq"] * POSITION_SHARE
+    # not a tiny position credited with 100% of pool fees. If the first row has no
+    # liquidity (subgraph tapes use a constant pool snapshot), use the first non-zero
+    # row in the epoch.
+    pool_liq = next((r["liq"] for r in ep if r["liq"] > 0), 0)
+    liq = pool_liq * POSITION_SHARE
     if liq <= 0:
         return 0.0, hwm, 0.0
     bench0, bench1 = amounts_for_liquidity(start_sqrt, sqrt_lo, sqrt_hi, liq)
@@ -167,6 +171,10 @@ def run_epoch(ep, center, halfwidth, hwm, full_range=False, seed_fee_bps=None):
 
 def main():
     rows = load_tape()
+    if rows and not any(r["liq"] > 0 for r in rows):
+        emit("ERROR: tape has no non-zero liquidity; refusing to publish all-zero evidence.")
+        emit("Use fetch.py with an archive RPC, or regenerate the subgraph tape with pool liquidity.")
+        raise SystemExit(1)
     eps = epochs(rows)
     emit(f"config: epoch_seconds={EPOCH}, position_share={POSITION_SHARE}")
     if rows:

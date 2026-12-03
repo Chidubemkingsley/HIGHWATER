@@ -47,11 +47,11 @@ Mapped from real hook/vault failure classes to our code. Not a formal audit.
 
 ## Still open
 
-1. Full vault deploy + deposit on a Base/Unichain fork against canonical `PoolManager`
-2. Live Sepolia broadcast receipts (addresses + tx hashes in `deployments/`)
-3. **Settlement oracle must be wired before production** — `settleEpoch` now values NAV and computes position composition at an `IHighwaterOracle` reference price and reverts (`PriceUntrusted`) if the oracle is missing, reverting, zero, or spot-deviant beyond `priceDeviationBps`. The test suite uses a spot-price stub only; production needs a real two-source adapter (push feed + v3 TWAP verification) on the deployment chain.
+1. Full vault deploy + deposit on a Base/Unichain fork against canonical `PoolManager` (Unichain Sepolia is covered by `test/fork/UnichainSepoliaFork.t.sol`; Base is still open)
+2. Live Sepolia broadcast receipts (addresses + tx hashes in `DEPLOYMENTS.md`)
+3. **Settlement oracle must be wired before production** — `settleEpoch` uses the hook's internal jump-clamped TWAP first, then an optional `IHighwaterOracle` fallback; it reverts (`PriceUntrusted`) if neither is available or the chosen reference is spot-deviant beyond `priceDeviationBps`. The in-tree `HighwaterV4TwapOracle` is a fallback, not an agreement check, and is not wired on the live demo. Production should add a Chainlink ETH/USD adapter plus a freshness/heartbeat guard.
 4. **Threat 19 (token-type hazards)** — no allowlist or guard. Until then, deployments must be restricted to standard 18-decimal tokens.
 5. **Threat 20 (donation ratchet)** — the direct-transfer route is closed; the `poolManager.donate()` + poke route remains LOW severity and should be monitored (only effective while the position is in range).
-6. **EIP-170 headroom** — `via_ir = true` and `optimizer_runs = 100` keep `HighwaterHook` at ~20,977 bytes (~3,599 bytes under the 24,576 limit).
+6. **EIP-170 headroom** — `via_ir = true` and `optimizer_runs = 100` keep the live `HighwaterHook` runtime at 22,683 bytes (1,893 bytes under the 24,576-byte limit).
 
 | 23 | Benchmark reset / dust griefing via capital changes | Economic / Grief | `deposit` / `withdraw` | **MITIGATED** | Benchmark tracks inventory quantities: deposits add principal, withdrawals remove pro-rata claims, so neither a large deposit nor a dust deposit can grant or erase alpha. |

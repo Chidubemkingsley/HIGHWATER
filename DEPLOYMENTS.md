@@ -11,6 +11,12 @@ observation oracle (`beforeSwap`, `beforeAddLiquidity`, `beforeRemoveLiquidity`)
 `priceOracle == address(0)` — no external stub. The epoch is shortened to 60s for the
 demo. Do not treat any fee/PnL number as evidence of curation skill.
 
+Operational note (2026-12-03): the internal TWAP needs at least two observations inside
+`oracleWindowSeconds` (1800s). After a quiet period the demo's observations went stale,
+`referenceSqrtPriceX96()` returned 0, and `settleEpoch` reverted `PriceUntrusted`. The
+permissionless `poke()` path (and `bot/keeper.mjs`, which now pokes every 60s by default)
+refreshes it. Settlement can be retried; a failed settle does not roll the epoch.
+
 | Item | Address / value | Tx hash |
 |---|---|---|
 | PoolManager (canonical) | `0x00B036B58a818B1BC34d502D3fE730Db729e62AC` | — |
@@ -20,13 +26,13 @@ demo. Do not treat any fee/PnL number as evidence of curation skill.
 | Demo spot oracle (archived, unused by v8) | `0xAC0a7216290Fa7445782F80628BF727b084e41e0` | `0x364588d7…` |
 | HighwaterKeeper (archived, old hook) | `0x4a993F6eCE900dB22623527164E98E840347cDC9` | `0xa25de4a6…` |
 | **HighwaterKeeper (v8 hook)** | `0xA9aEe7ccA362Be628cfee1d2c5B1800E55580ff8` | `0x…` |
-| Live settlement (internal oracle) | epochId 1, HWM 1.000024e18 | `0x280bfd05c02c7e978b981a81e73daac344c162a639f79e70523e9b7715d84a4a` |
+| Last settlement receipt (internal oracle) | epochId 1, HWM 1.000024e18 | `0x280bfd05c02c7e978b981a81e73daac344c162a639f79e70523e9b7715d84a4a` |
 | Pool (fee 3000, spacing 60) + seed deposit | initialized, supply 2e18 shares, NAV ≈ 1.999e18 | `0xe0d61e2a…` |
 | Bytecode verification | `HOOK_ADDRESS=0x87d9… python3 tools/verify_deployment.py` → **MATCH** (22,683 B, 39 immutable spans) | — |
 
 ---
 
-## Current version: v7 (this codebase)
+## Current version: v8 (this codebase)
 
 Seven rounds of security work completed. All findings are listed below with regressions.
 Local deployments:
@@ -132,11 +138,11 @@ Cross-checked against two real-world exploits found during online research:
 
 The following items are known gaps, documented rather than hidden:
 
-1. **Oracle is hook-native, not yet two-source.** v8 uses a per-block, jump-clamped TWAP built from v4 observations. Before real funds, verify it with a second independent feed (push feed or v3 TWAP) and a liveness/freshness guard.
+1. **Oracle is hook-native; the external feed is only a fallback.** v8 uses a per-block, jump-clamped TWAP built from v4 observations as its primary reference. `HighwaterV4TwapOracle` is an optional fallback, consulted only when the internal TWAP returns 0; it is not an agreement check and is not wired on the live demo. Before real funds, add a true divergence check (e.g. Chainlink ETH/USD, which exists on Unichain mainnet and Sepolia) and a liveness/freshness guard.
 
 2. **Fork coverage is gated by RPC.** `test/fork/UnichainSepoliaFork.t.sol` runs the full cycle against canonical `PoolManager` when `UNICHAIN_SEPOLIA_RPC_URL` is set and skips loudly otherwise; `HighwaterForkSmoke.t.sol` remains a bytecode-only smoke check.
 
-3. **Production oracle not yet wired.** `IHighwaterOracle` + fail-closed settlement are shipped, but only a test spot stub exists in-tree. Production needs a real two-source adapter (push feed verified by a deep v3 TWAP) on the deployment chain.
+3. **Production oracle not yet wired.** `IHighwaterOracle` + fail-closed settlement are shipped. The in-tree `HighwaterV4TwapOracle` is a fallback, not a validator; the live demo has `priceOracle == address(0)`. Production should wire a Chainlink ETH/USD adapter (Unichain mainnet `0xBcE70e194940a157f3A80566505a7E96f5238CCa`, Sepolia `0xd9c93081210dFc33326B2af4C2c11848095E6a9a`) and keep the internal TWAP as the primary source.
 
 4. **No two-step owner / curator transfer.** `transferOwnership` and `setCurator` are single-step. A mistyped address can be corrected by the owner with another call, but the intermediate window is a trust surface.
 
@@ -182,7 +188,7 @@ forge test --match-contract HighwaterAudit -vv
 
 # Full suite
 forge test
-# expect 99 passes
+# expect 117 passes (the fork test skips without an RPC)
 ```
 
 ---
@@ -196,6 +202,6 @@ forge test
 | **v3**           | Fixed S2: `migrateStrategy` now refreshes HODL benchmark after rebalance. Fixed S3: `keeperRebalance` now requires new range to contain current tick. Added `HighwaterAudit.t.sol` with 8 regression tests.                                                                                                                 |
 | **v4**           | Cross-checked against two real-world exploits (Bunni V2 $8.4M rounding attack; DAI vault $14,838 zero-liquidity idle drain). Both attack patterns verified not applicable to HIGHWATER via 4 new tests including a 1024-run fuzz. `HighwaterAudit.t.sol` now contains `HighwaterBSeriesAuditTest`. |
 | **v5**           | Priority-0 hardening: idle inventory is tracked internally (`_idle0`/`_idle1`) so unsolicited transfers cannot inflate shares or create alpha; owner-only `sweepUnexpected` recovers them. HODL benchmark is snapshotted on every deposit/withdrawal. Added permissionless `poke()`. `optimizer_runs` lowered to 100 to stay under EIP-170. Three new P0 regressions in `test/HighwaterP0.t.sol`. |
-| **v6** | Oracle-anchored settlement: `IHighwaterOracle` adapter, owner-configurable `priceDeviationBps` (default 5%, cap 20%), `settleEpoch` values NAV at the reference price and fails closed (fee 0) when the oracle is missing/reverting/zero/divergent. Added `src/interfaces/IHighwaterOracle.sol`, test stub, and three fail-closed/bounds regressions. `via_ir = true` keeps the hook at 20,657 B (3,919 B EIP-170 margin). |
-
-| **v7 (current)** | Oracle-composition fix: `_inventoryAtPrice(markPriceX96)` computes position composition at the trusted reference price, not spot; `previewSettle` uses the same price. Untrusted settlement now reverts (`PriceUntrusted`) instead of rolling the epoch and confiscating alpha. HODL benchmark adjusts by principal on deposit and pro-rata on withdrawal. Smoke backtest rebuilt with a 5% pool-liquidity share and reproducible defaults; docs un-ignored and stale findings corrected. Total: 91 tests passing, 1 fork skip. |
+| **v6** | Oracle-anchored settlement: `IHighwaterOracle` adapter, owner-configurable `priceDeviationBps` (default 5%, cap 20%), `settleEpoch` values NAV at the reference price and fails closed when the oracle is missing/reverting/zero/divergent. Added `src/interfaces/IHighwaterOracle.sol`, test stub, and three fail-closed/bounds regressions. `via_ir = true` keeps the hook at 20,657 B (3,919 B EIP-170 margin). |
+| **v7** | Oracle-composition fix: `_inventoryAtPrice(markPriceX96)` computes position composition at the trusted reference price, not spot; `previewSettle` uses the same price. Untrusted settlement now reverts (`PriceUntrusted`) instead of rolling the epoch and confiscating alpha. HODL benchmark adjusts by principal on deposit and pro-rata on withdrawal. Smoke backtest rebuilt with a 5% pool-liquidity share and reproducible defaults; docs un-ignored and stale findings corrected. Total at that commit: 91 tests passing. |
+| **v8 (current)** | Replaced the external spot stub with the hook-native jump-clamped TWAP; live hook `0x87d9…` verified byte-for-byte. Added the optional `HighwaterV4TwapOracle` fallback (15 unit/fuzz + 3 hook integration tests), the 1,844-swap Unichain tape, offline evidence suite, browser explorer, and five executable audit repros. Total: 117 tests; the fork test skips without an RPC. |

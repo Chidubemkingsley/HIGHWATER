@@ -1,43 +1,51 @@
 #!/usr/bin/env python3
 """Fetch real Uniswap v4 ETH/USDC swaps on Unichain mainnet via The Graph subgraph.
 
-This is the PREFERRED fetch path for the 7-day archive tape.
-It requires no archive RPC key — The Graph's public gateway is sufficient for
-historical queries. The output format is identical to fetch.py so compare.py
-reads both interchangeably.
+This is an alternative to the archive-RPC path in fetch.py. It requires a Graph
+API key: The Graph gateway no longer serves this query unauthenticated (verified
+2026-12-03: `auth error: missing authorization header`). A free key is enough.
 
-Sources (verified 2026-11-26):
+The subgraph `Swap` entity does not expose per-swap active liquidity. To avoid
+writing an all-zero liquidity tape that compare.py would silently treat as zero
+volume, this script reads the pool's current in-range `Pool.liquidity` once and
+uses it as a constant for every row. That matches compare.py's fixed
+POSITION_SHARE model, but it is an approximation; use fetch.py with an archive
+RPC when you need true per-swap liquidity.
+
+Sources (verified 2026-12-03):
   - Uniswap v4 Unichain subgraph id: EoCvJ5tyMLMJcTnLQwWpjAtPdn74PcrZgzfcT5bYxNBH
       https://developers.uniswap.org/docs/ecosystem/subgraphs/overview
-  - GraphQL endpoint:
+  - GraphQL endpoint (API key required):
       https://gateway.thegraph.com/api/<API_KEY>/subgraphs/id/EoCvJ5tyMLMJcTnLQwWpjAtPdn74PcrZgzfcT5bYxNBH
-  - Free/public endpoint (rate-limited, no key required):
-      https://api.thegraph.com/subgraphs/name/uniswap/uniswap-v4-unichain
   - v4 swap schema fields: id, timestamp, pool.id, amount0, amount1,
       sqrtPriceX96, tick, sender, logIndex, transaction.blockNumber
       https://developers.uniswap.org/docs/ecosystem/subgraphs/concepts/v4/queries
+  - `Pool.liquidity` (no `Swap.liquidity` field exists):
+      https://github.com/Uniswap/v4-subgraph/blob/main/schema.graphql
   - ETH/USDC 5bp pool id on Unichain (chain 130):
       0x3258f413c7a88cda2fa8709a589d221a80f6574f63df5a5b6774485d8acc39d9
       https://docs.chainstack.com/docs/unichain-collecting-uniswapv4-eth-usdc-trades
 
 Usage:
-  # Using The Graph public gateway (free, rate-limited — works for 7-day fetch):
-  python3 backtest/fetch_subgraph.py 7
-
-  # Using a Graph API key (faster, higher limits):
+  # Get a free key at https://thegraph.com/studio, then:
   GRAPH_API_KEY=<key> python3 backtest/fetch_subgraph.py 7
 
   # Fetch fewer days for a quick smoke test:
-  python3 backtest/fetch_subgraph.py 1
+  GRAPH_API_KEY=<key> python3 backtest/fetch_subgraph.py 1
+
+  # For true per-swap liquidity, use an archive RPC instead:
+  UNICHAIN_RPC_URL=<archive> FETCH_BATCH=10000 python3 backtest/fetch.py 7
 
 Output: backtest/swaps_eth_usdc_5bp.csv.gz (same format as fetch.py)
 """
 
+from decimal import Decimal, InvalidOperation
 import gzip
 import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,22 +57,25 @@ STATE = os.path.join(HERE, "fetch_subgraph_state.json")
 #   https://developers.uniswap.org/docs/ecosystem/subgraphs/overview
 SUBGRAPH_ID = "EoCvJ5tyMLMJcTnLQwWpjAtPdn74PcrZgzfcT5bYxNBH"
 
-# API key env var — leave empty to use the public (rate-limited) gateway.
+# API key env var. The gateway currently rejects unauthenticated requests with
+# `auth error: missing authorization header`.
+# https://thegraph.com/docs/en/querying/querying-the-graph/
 _API_KEY = os.environ.get("GRAPH_API_KEY", "")
 
-if _API_KEY:
-    # Authenticated gateway — higher rate limits.
-    # https://thegraph.com/docs/en/querying/querying-the-graph/
-    SUBGRAPH_URL = (
-        f"https://gateway.thegraph.com/api/{_API_KEY}"
-        f"/subgraphs/id/{SUBGRAPH_ID}"
+if not _API_KEY:
+    sys.exit(
+        "ERROR: GRAPH_API_KEY is required.\n"
+        "The Graph gateway returns 'auth error: missing authorization header' without it.\n"
+        "Get a free key at https://thegraph.com/studio, then run:\n"
+        "  GRAPH_API_KEY=<key> python3 backtest/fetch_subgraph.py 7\n"
+        "Or use the archive-RPC path:\n"
+        "  UNICHAIN_RPC_URL=<archive> FETCH_BATCH=10000 python3 backtest/fetch.py 7"
     )
-else:
-    # Public gateway — no key required, ~20 req/min, sufficient for a one-off fetch.
-    # https://thegraph.com/docs/en/querying/querying-the-graph/#using-the-explorer
-    SUBGRAPH_URL = (
-        f"https://gateway.thegraph.com/api/subgraphs/id/{SUBGRAPH_ID}"
-    )
+
+SUBGRAPH_URL = (
+    f"https://gateway.thegraph.com/api/{_API_KEY}"
+    f"/subgraphs/id/{SUBGRAPH_ID}"
+)
 
 # ETH/USDC 5bp pool id on Unichain mainnet.
 # Source: https://docs.chainstack.com/docs/unichain-collecting-uniswapv4-eth-usdc-trades
@@ -101,6 +112,28 @@ query Swaps($poolId: String!, $afterId: String!, $first: Int!) {
 }
 """
 
+# The Swap entity has no liquidity field. Pool.liquidity is the current in-range
+# liquidity, which we use as a constant for the model.
+POOL_QUERY = """
+query Pool($poolId: String!) {
+  pool(id: $poolId) {
+    id
+    liquidity
+  }
+}
+"""
+
+
+def parse_units(value: str, decimals: int) -> int:
+    """Parse a subgraph BigDecimal string without float precision loss."""
+    try:
+        scaled = Decimal(str(value)) * (10 ** decimals)
+    except InvalidOperation as exc:
+        raise ValueError(f"invalid decimal amount: {value!r}") from exc
+    if scaled != scaled.to_integral_value():
+        raise ValueError(f"amount {value!r} has more than {decimals} decimals")
+    return int(scaled)
+
 
 def graphql(query: str, variables: dict, retries: int = 7) -> dict:
     """POST a GraphQL request to the subgraph, with exponential-backoff retries."""
@@ -115,9 +148,19 @@ def graphql(query: str, variables: dict, retries: int = 7) -> dict:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 body = json.loads(resp.read())
             if "errors" in body:
-                raise RuntimeError(f"GraphQL errors: {body['errors']}")
+                message = str(body["errors"])
+                if "auth error" in message or "missing authorization" in message:
+                    raise SystemExit(
+                        "ERROR: The Graph rejected the request (auth). Check GRAPH_API_KEY.\n"
+                        f"  {message}"
+                    )
+                raise RuntimeError(f"GraphQL errors: {message}")
             return body["data"]
         except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                raise SystemExit(
+                    f"ERROR: The Graph returned HTTP {exc.code}. Check GRAPH_API_KEY."
+                ) from exc
             if exc.code == 429 and attempt < retries - 1:
                 wait = RETRY_BACKOFF[min(attempt, len(RETRY_BACKOFF) - 1)]
                 print(f"  rate-limited (429), waiting {wait}s …", flush=True)
@@ -144,12 +187,38 @@ def main() -> None:
 
     # Resume from last cursor if the state file exists.
     after_id = ""
+    saved_state = {}
     if os.path.exists(STATE):
-        saved = json.load(open(STATE))
-        saved_cutoff = saved.get("cutoff_ts", 0)
+        saved_state = json.load(open(STATE))
+        saved_cutoff = saved_state.get("cutoff_ts", 0)
         # Restart if the cutoff moved more than 1 day earlier (new fetch window).
         if cutoff_ts >= saved_cutoff - 86_400:
-            after_id = saved.get("last_id", "")
+            after_id = saved_state.get("last_id", "")
+
+    # The Swap entity has no liquidity field. Use the pool's current in-range
+    # liquidity as a constant, and refuse to write a zero-liquidity tape.
+    pool_data = graphql(POOL_QUERY, {"poolId": POOL_ID})
+    pool = pool_data.get("pool")
+    if not pool:
+        raise SystemExit(f"ERROR: pool {POOL_ID} not found in subgraph")
+    pool_liquidity = int(pool["liquidity"])
+    if pool_liquidity <= 0:
+        raise SystemExit(
+            "ERROR: subgraph reports zero in-range liquidity for the pool.\n"
+            "Refusing to write a zero-liquidity tape. Use fetch.py with an archive RPC "
+            "for true per-swap liquidity."
+        )
+    print(f"pool in-range liquidity: {pool_liquidity}", flush=True)
+
+    # A resume must use the same constant liquidity, or the tape mixes models.
+    if after_id and saved_state.get("pool_liquidity") not in (None, pool_liquidity):
+        print("pool liquidity changed since the last run; restarting tape", flush=True)
+        after_id = ""
+
+    # Without a tape on disk there is nothing to append to; restart from the start.
+    if after_id and not os.path.exists(OUT):
+        print("tape file missing; restarting from the first swap", flush=True)
+        after_id = ""
 
     mode = "at" if (os.path.exists(OUT) and after_id) else "wt"
     fh = gzip.open(OUT, mode, encoding="utf-8")
@@ -179,16 +248,18 @@ def main() -> None:
             block = int(s["transaction"]["blockNumber"])
             log_index = int(s.get("logIndex", 0))
             # The subgraph doesn't expose txIndex directly; use 0 as a placeholder.
-            # compare.py only uses (block, logIndex) for ordering, not txIndex.
+            # logIndex is globally monotonic within a block, so compare.py's
+            # (block, txIndex, logIndex) order still preserves execution order.
             tx_index = 0
             sender = s["sender"]
-            # amount0/amount1 are signed strings (positive = in, negative = out)
-            amount0 = int(float(s["amount0"]) * 1e18)   # subgraph returns decimal ETH
-            amount1 = int(float(s["amount1"]) * 1e6)    # USDC 6-decimal
+            # amount0/amount1 are signed decimal strings (positive = in, negative = out).
+            # Parse exactly; float conversion loses wei-level precision.
+            amount0 = parse_units(s["amount0"], 18)  # WETH
+            amount1 = parse_units(s["amount1"], 6)   # USDC
             sqrt_price = int(s["sqrtPriceX96"])
-            # The subgraph doesn't expose liquidity per swap; use 0.
-            # compare.py derives its own liquidity from the pool model.
-            liquidity = 0
+            # No per-swap liquidity exists in the subgraph. Use the pool's current
+            # in-range liquidity as a constant; compare.py scales it by POSITION_SHARE.
+            liquidity = pool_liquidity
             tick = int(s["tick"])
             fee = 500  # 5bp pool — constant for this pool
 
@@ -204,7 +275,10 @@ def main() -> None:
         print(f"  page: {len(swaps)} swaps fetched, {kept} in window, "
               f"{total} total so far (cursor: {after_id})", flush=True)
 
-        json.dump({"last_id": after_id, "cutoff_ts": cutoff_ts}, open(STATE, "w"))
+        json.dump(
+            {"last_id": after_id, "cutoff_ts": cutoff_ts, "pool_liquidity": pool_liquidity},
+            open(STATE, "w"),
+        )
 
         if len(swaps) < PAGE_SIZE:
             # Last page.
@@ -220,8 +294,9 @@ def main() -> None:
             "\nWARNING: fewer than 1,000 swaps — the evidence suite needs at least "
             "~5,000 swaps across 7 days to produce interpretable numbers.\n"
             "Options:\n"
-            "  1. Provide GRAPH_API_KEY for the authenticated gateway (higher limits).\n"
-            "  2. Use fetch.py with an archive RPC (Chainstack/Alchemy/QuickNode).\n"
+            "  1. Use fetch.py with an archive RPC (Chainstack/Alchemy/QuickNode) for\n"
+            "     true per-swap liquidity.\n"
+            "  2. Re-run the subgraph fetch with a longer window.\n"
             "See backtest/README.md for details.",
             flush=True,
         )

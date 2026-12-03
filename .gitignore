@@ -18,4 +18,5 @@ node_modules/
 backtest/fetch.log
 backtest/fetch_big.log
 backtest/fetch_state.json
-backtest/__pycache__/
+backtest/fetch_subgraph_state.json
+__pycache__/

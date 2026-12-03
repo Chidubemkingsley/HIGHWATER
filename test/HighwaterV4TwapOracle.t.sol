@@ -24,8 +24,8 @@ import {MockV3TruncatedAdapter} from "./utils/MockV3TruncatedAdapter.sol";
 ///   4. Floor-toward-negative-infinity rounding for negative remainders
 ///   5. Fail-closed: revert from adapter propagates out (hook's try/catch catches it)
 ///   6. Constructor guards: zero address and out-of-range window
-///   7. Integration with HighwaterHook's settleEpoch via setPriceOracle (checked in
-///      HighwaterP0 and HighwaterSecurity suites; this file covers the oracle in isolation)
+///   7. Hook integration (fallback, divergence, internal-TWAP precedence) is covered in
+///      `HighwaterV4TwapOracleIntegration.t.sol`; this file covers the oracle in isolation.
 contract HighwaterV4TwapOracleTest is Test {
     MockV3TruncatedAdapter internal adapter;
     HighwaterV4TwapOracle internal oracle;

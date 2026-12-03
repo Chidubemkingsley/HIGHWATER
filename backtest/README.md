@@ -7,13 +7,15 @@ No RPC is needed to reproduce published numbers once the tape is committed.
 
 ## Status
 
-**Current committed tape: 1,844 swaps / ~1 hour (smoke tape only).**
-This is not an evidence-grade dataset. The harness itself prints:
+**Current committed tape: 1,844 swaps from two ~1-hour windows (2026-11-26 and
+2026-11-30, 96 h apart) — smoke tape only.** The windows came from separate
+public-RPC fetches; the public endpoint caps `eth_getLogs` at ~100 blocks, so it
+cannot span 7 continuous days. This is not an evidence-grade dataset. The
+harness itself prints this closing line:
 
-> _"No skill claim is made from this tape — a 7-day archive tape is still required
-> before drawing conclusions."_
+> `null is published; no claim of skill is made if z <= 2.`
 
-The report.txt currently shows:
+The committed `report.txt` currently shows:
 
 - curator fee = 0.00 WAD (not enough epochs to establish a signal)
 - random-range null z = -1.12 (does not beat chance)
@@ -25,21 +27,25 @@ A 7-day tape with ~50,000+ swaps is needed.
 
 ## How to get a 7-day tape
 
-Three paths, in order of preference:
+Five paths, in order of preference:
 
-### Path 1 — The Graph subgraph (recommended, free)
+### Path 1 — The Graph subgraph (free API key required)
 
-No RPC key required. Uses the official Uniswap v4 Unichain subgraph.
+Uses the official Uniswap v4 Unichain subgraph. The Graph gateway now rejects
+unauthenticated requests (`auth error: missing authorization header`), so a free
+API key is required.
 
 ```bash
-# Public gateway — no key, rate-limited (~20 req/min). Works for a one-off fetch.
-python3 backtest/fetch_subgraph.py 7
-
-# Authenticated gateway — faster, higher limits.
 GRAPH_API_KEY=<your_key> python3 backtest/fetch_subgraph.py 7
 ```
 
-Get a free Graph API key at [thegraph.com/studio](https://thegraph.com/studio).
+Get a free key at [thegraph.com/studio](https://thegraph.com/studio).
+
+**Liquidity caveat:** the subgraph `Swap` entity has no per-swap `liquidity`
+field. `fetch_subgraph.py` reads the pool's current in-range `Pool.liquidity`
+once and uses it as a constant; `compare.py` scales that by `POSITION_SHARE`.
+For true per-swap liquidity, use Path 2 (archive RPC). The script refuses to
+write an all-zero liquidity tape.
 
 Sources:
 
@@ -58,6 +64,10 @@ Source: [docs.chainstack.com/docs/unichain-methods](https://docs.chainstack.com/
 
 Chainstack also has a published tutorial for exactly this use case:
 [docs.chainstack.com/docs/unichain-collecting-uniswapv4-eth-usdc-trades](https://docs.chainstack.com/docs/unichain-collecting-uniswapv4-eth-usdc-trades)
+
+`fetch.py` defaults to `FETCH_BATCH=100` because the free public RPC caps
+`eth_getLogs` at roughly 100 blocks. Paid providers accept larger ranges; set
+`FETCH_BATCH` explicitly for the provider you use.
 
 ```bash
 UNICHAIN_RPC_URL=https://unichain-mainnet.core.chainstack.com/<your_key> \
