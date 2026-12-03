@@ -68,9 +68,17 @@ function useVaultState() {
         totalSupply,
         tickLower,
         tickUpper,
+        owner,
         curator,
+        hookKeeper,
+        priceOracle,
+        priceDeviationBps,
+        performanceFeeBps,
+        oracleWindowSeconds,
         preview,
         shouldRebalance,
+        keeperHalfWidth,
+        keeperNextRange,
       ] = await Promise.all([
         client.readContract({
           address: HOOK,
@@ -117,11 +125,53 @@ function useVaultState() {
           abi: hookAbi,
           functionName: "tickUpper",
         }),
+        client
+          .readContract({
+            address: HOOK,
+            abi: hookAbi,
+            functionName: "owner",
+          })
+          .catch(() => null),
         client.readContract({
           address: HOOK,
           abi: hookAbi,
           functionName: "curator",
         }),
+        client
+          .readContract({
+            address: HOOK,
+            abi: hookAbi,
+            functionName: "keeper",
+          })
+          .catch(() => null),
+        client
+          .readContract({
+            address: HOOK,
+            abi: hookAbi,
+            functionName: "priceOracle",
+          })
+          .catch(() => null),
+        client
+          .readContract({
+            address: HOOK,
+            abi: hookAbi,
+            functionName: "priceDeviationBps",
+          })
+          .catch(() => null),
+        client
+          .readContract({
+            address: HOOK,
+            abi: hookAbi,
+            functionName: "performanceFeeBps",
+          })
+          .catch(() => null),
+        client
+          .readContract({
+            address: HOOK,
+            abi: hookAbi,
+            functionName: "oracleWindowSeconds",
+          })
+          .catch(() => null),
         client
           .readContract({
             address: HOOK,
@@ -138,6 +188,24 @@ function useVaultState() {
               })
               .catch(() => false)
           : Promise.resolve(false),
+        KEEPER
+          ? client
+              .readContract({
+                address: KEEPER,
+                abi: keeperAbi,
+                functionName: "halfWidthSpacings",
+              })
+              .catch(() => null)
+          : Promise.resolve(null),
+        KEEPER
+          ? client
+              .readContract({
+                address: KEEPER,
+                abi: keeperAbi,
+                functionName: "computeNewRange",
+              })
+              .catch(() => null)
+          : Promise.resolve(null),
       ]);
       setState({
         epochId,
@@ -149,9 +217,17 @@ function useVaultState() {
         totalSupply,
         tickLower,
         tickUpper,
+        owner,
         curator,
+        hookKeeper,
+        priceOracle,
+        priceDeviationBps,
+        performanceFeeBps,
+        oracleWindowSeconds,
         preview,
         shouldRebalance,
+        keeperHalfWidth,
+        keeperNextRange,
       });
     } catch (e) {
       console.error("vault read error:", e);
@@ -228,8 +304,31 @@ export default function VaultPage() {
   const [amount0, setAmount0] = useState("100");
   const [amount1, setAmount1] = useState("100");
   const [withdrawShares, setWithdrawShares] = useState("");
+  const [newLower, setNewLower] = useState("");
+  const [newUpper, setNewUpper] = useState("");
+  const [migCurator, setMigCurator] = useState("");
+  const [migRebalance, setMigRebalance] = useState(true);
   const [status, setStatus] = useState("");
   const [statusKind, setStatusKind] = useState(""); // "ok" | "err" | ""
+
+  useEffect(() => {
+    if (!state) return;
+    if (newLower === "" && newUpper === "") {
+      const defLo = state.keeperNextRange
+        ? state.keeperNextRange[0]
+        : state.tickLower;
+      const defHi = state.keeperNextRange
+        ? state.keeperNextRange[1]
+        : state.tickUpper;
+      if (defLo != null && defHi != null) {
+        setNewLower(String(defLo));
+        setNewUpper(String(defHi));
+      }
+    }
+    if (migCurator === "" && state.curator) {
+      setMigCurator(state.curator);
+    }
+  }, [state, newLower, newUpper, migCurator]);
 
   // Fetch user share balance
   useEffect(() => {
@@ -389,6 +488,64 @@ export default function VaultPage() {
     }
   }
 
+  async function handleCuratorRebalance() {
+    if (!walletClient) return;
+    try {
+      const lo = Number(newLower);
+      const hi = Number(newUpper);
+      if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo >= hi) {
+        setMsg("Enter valid integer ticks (newLower < newUpper)", "err");
+        return;
+      }
+      setMsg("Curator rebalancing range...");
+      const hash = await walletClient.writeContract({
+        address: HOOK,
+        abi: hookAbi,
+        functionName: "rebalance",
+        args: [lo, hi],
+      });
+      await createPublicClient({
+        chain: unichainSepolia,
+        transport: http(RPC_URL),
+      }).waitForTransactionReceipt({ hash });
+      setMsg("Curator rebalance ✓  " + hash.slice(0, 10) + "…", "ok");
+      refresh();
+    } catch (e) {
+      setMsg(e.shortMessage || e.message, "err");
+    }
+  }
+
+  async function handleMigrate() {
+    if (!walletClient) return;
+    try {
+      const lo = Number(newLower);
+      const hi = Number(newUpper);
+      if (!/^0x[a-fA-F0-9]{40}$/.test(migCurator)) {
+        setMsg("Enter a valid new curator address", "err");
+        return;
+      }
+      if (migRebalance && (!Number.isInteger(lo) || !Number.isInteger(hi) || lo >= hi)) {
+        setMsg("Enter valid integer ticks (newLower < newUpper)", "err");
+        return;
+      }
+      setMsg("Migrating strategy...");
+      const hash = await walletClient.writeContract({
+        address: HOOK,
+        abi: hookAbi,
+        functionName: "migrateStrategy",
+        args: [migCurator, Number.isInteger(lo) ? lo : 0, Number.isInteger(hi) ? hi : 0, migRebalance],
+      });
+      await createPublicClient({
+        chain: unichainSepolia,
+        transport: http(RPC_URL),
+      }).waitForTransactionReceipt({ hash });
+      setMsg("Strategy migrated ✓  " + hash.slice(0, 10) + "…", "ok");
+      refresh();
+    } catch (e) {
+      setMsg(e.shortMessage || e.message, "err");
+    }
+  }
+
   async function handleMint() {
     if (!walletClient) return;
     try {
@@ -417,6 +574,21 @@ export default function VaultPage() {
       setMsg(e.shortMessage || e.message, "err");
     }
   }
+
+  const isCurator = Boolean(
+    address &&
+      state?.curator &&
+      address.toLowerCase() === state.curator.toLowerCase(),
+  );
+  const isOwner = Boolean(
+    address &&
+      state?.owner &&
+      address.toLowerCase() === state.owner.toLowerCase(),
+  );
+  const zeroAddr = "0x0000000000000000000000000000000000000000";
+  const hasExternalOracle = Boolean(
+    state?.priceOracle && state.priceOracle.toLowerCase() !== zeroAddr,
+  );
 
   // Epoch progress
   const epochPct = state
@@ -637,6 +809,177 @@ export default function VaultPage() {
           </div>
 
           {status && <div className={`status ${statusKind}`}>{status}</div>}
+        </>
+      )}
+
+      {/* Curator, keeper & oracle state */}
+      <div className="section-head" style={{ marginTop: "3rem" }}>
+        <h2>Curator, keeper &amp; oracle</h2>
+      </div>
+      <table className="ledger">
+        <tbody>
+          <tr>
+            <td className="ink">Curator</td>
+            <td>
+              {state?.curator ? (
+                <>
+                  <a
+                    className="u"
+                    href={`https://sepolia.uniscan.xyz/address/${state.curator}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {state.curator}
+                  </a>
+                  {isCurator && (
+                    <span style={{ color: "var(--signal)", marginLeft: "0.6rem" }}>
+                      (you)
+                    </span>
+                  )}
+                </>
+              ) : (
+                "—"
+              )}
+            </td>
+          </tr>
+          <tr>
+            <td className="ink">Owner</td>
+            <td>
+              {state?.owner ? (
+                <>
+                  <a
+                    className="u"
+                    href={`https://sepolia.uniscan.xyz/address/${state.owner}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {state.owner}
+                  </a>
+                  {isOwner && (
+                    <span style={{ color: "var(--signal)", marginLeft: "0.6rem" }}>
+                      (you)
+                    </span>
+                  )}
+                </>
+              ) : (
+                "—"
+              )}
+            </td>
+          </tr>
+          <tr>
+            <td className="ink">Keeper</td>
+            <td>
+              {state?.hookKeeper && state.hookKeeper.toLowerCase() !== zeroAddr
+                ? `${state.hookKeeper} · ±${state.keeperHalfWidth ?? "?"} spacings · ${
+                    state.shouldRebalance ? "out of range (rebalance ready)" : "in range"
+                  }`
+                : "disabled"}
+            </td>
+          </tr>
+          <tr>
+            <td className="ink">Keeper target range</td>
+            <td>
+              {state?.keeperNextRange
+                ? `[${state.keeperNextRange[0]}, ${state.keeperNextRange[1]}]`
+                : "—"}
+            </td>
+          </tr>
+          <tr>
+            <td className="ink">Performance fee</td>
+            <td>
+              {state?.performanceFeeBps != null
+                ? `${Number(state.performanceFeeBps) / 100}% (${state.performanceFeeBps} bps)`
+                : "—"}
+            </td>
+          </tr>
+          <tr>
+            <td className="ink">Settlement oracle</td>
+            <td>
+              {state
+                ? `hook-native TWAP (${state.oracleWindowSeconds ?? "—"}s window, ±${
+                    state.priceDeviationBps != null
+                      ? Number(state.priceDeviationBps) / 100
+                      : "—"
+                  }% max dev) · fallback: ${
+                    hasExternalOracle ? state.priceOracle : "none (address(0))"
+                  }`
+                : "—"}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {address && (
+        <>
+          <div className="section-head">
+            <h2>Curator rebalance &amp; strategy migration</h2>
+          </div>
+          <div className="input-row">
+            <div className="field">
+              <label>New lower tick</label>
+              <input
+                type="number"
+                step="60"
+                value={newLower}
+                onChange={(e) => setNewLower(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label>New upper tick</label>
+              <input
+                type="number"
+                step="60"
+                value={newUpper}
+                onChange={(e) => setNewUpper(e.target.value)}
+              />
+            </div>
+            <button
+              className="btn"
+              onClick={handleCuratorRebalance}
+              disabled={!isCurator}
+              title={isCurator ? "Call rebalance()" : "Connected wallet is not curator"}
+            >
+              {isCurator ? "Curator rebalance" : "Rebalance (curator only)"}
+            </button>
+          </div>
+
+          <div className="input-row">
+            <div className="field">
+              <label>New curator address</label>
+              <input
+                type="text"
+                style={{ width: "24rem", maxWidth: "100%" }}
+                value={migCurator}
+                onChange={(e) => setMigCurator(e.target.value)}
+              />
+            </div>
+            <label
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.45rem",
+                fontFamily: "var(--mono)",
+                fontSize: "var(--t-label)",
+                color: "var(--muted)",
+                paddingBottom: "0.65rem",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={migRebalance}
+                onChange={(e) => setMigRebalance(e.target.checked)}
+              />
+              Rebalance &amp; refresh bench
+            </label>
+            <button
+              className="btn"
+              onClick={handleMigrate}
+              disabled={!isOwner}
+              title={isOwner ? "Call migrateStrategy()" : "Connected wallet is not owner"}
+            >
+              {isOwner ? "Migrate strategy" : "Migrate (owner only)"}
+            </button>
+          </div>
         </>
       )}
 

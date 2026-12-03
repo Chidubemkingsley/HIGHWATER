@@ -4,10 +4,14 @@ export const CHAIN_NAME = "Unichain Sepolia";
 export const RPC_URL =
   process.env.NEXT_PUBLIC_RPC_URL ?? "https://sepolia.unichain.org";
 
-export const HOOK    = process.env.NEXT_PUBLIC_HOOK;
-export const KEEPER  = process.env.NEXT_PUBLIC_KEEPER;
-export const TOKEN0  = process.env.NEXT_PUBLIC_TOKEN0;
-export const TOKEN1  = process.env.NEXT_PUBLIC_TOKEN1;
+export const HOOK =
+  process.env.NEXT_PUBLIC_HOOK ?? "0x87d998953C89ef5db0bfeDc720aB86f61786dA80";
+export const KEEPER =
+  process.env.NEXT_PUBLIC_KEEPER ?? "0xA9aEe7ccA362Be628cfee1d2c5B1800E55580ff8";
+export const TOKEN0 =
+  process.env.NEXT_PUBLIC_TOKEN0 ?? "0x214e2316EAEeE24c1dc5d8433329fFC7544DA331";
+export const TOKEN1 =
+  process.env.NEXT_PUBLIC_TOKEN1 ?? "0xc97B2fe5ba7e68ed7b52a657a137Cf636149cd25";
 
 // Block at which the hook was deployed (anchor for event scans).
 export const HOOK_BLOCK = (() => {
@@ -35,7 +39,13 @@ export const hookAbi = [
   { type: "function", name: "epochStartTimestamp", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "epochDuration",       stateMutability: "view", inputs: [], outputs: [{ type: "uint32"  }] },
   { type: "function", name: "highWaterMark",       stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "owner",               stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
   { type: "function", name: "curator",             stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "keeper",              stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "priceOracle",         stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "priceDeviationBps",   stateMutability: "view", inputs: [], outputs: [{ type: "uint16"  }] },
+  { type: "function", name: "performanceFeeBps",   stateMutability: "view", inputs: [], outputs: [{ type: "uint16"  }] },
+  { type: "function", name: "oracleWindowSeconds", stateMutability: "view", inputs: [], outputs: [{ type: "uint32"  }] },
   { type: "function", name: "tickLower",           stateMutability: "view", inputs: [], outputs: [{ type: "int24"   }] },
   { type: "function", name: "tickUpper",           stateMutability: "view", inputs: [], outputs: [{ type: "int24"   }] },
   { type: "function", name: "strategyNav",         stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
@@ -78,6 +88,21 @@ export const hookAbi = [
   },
   { type: "function", name: "settleEpoch", stateMutability: "nonpayable", inputs: [], outputs: [{ type: "uint256" }, { type: "uint256" }] },
   { type: "function", name: "poke",        stateMutability: "nonpayable", inputs: [], outputs: [] },
+  {
+    type: "function", name: "rebalance", stateMutability: "nonpayable",
+    inputs: [{ name: "newLower", type: "int24" }, { name: "newUpper", type: "int24" }],
+    outputs: [],
+  },
+  {
+    type: "function", name: "migrateStrategy", stateMutability: "nonpayable",
+    inputs: [
+      { name: "newCurator",  type: "address" },
+      { name: "newLower",    type: "int24"   },
+      { name: "newUpper",    type: "int24"   },
+      { name: "doRebalance", type: "bool"    },
+    ],
+    outputs: [],
+  },
   // Events
   {
     type: "event", name: "EpochSettled",
@@ -113,9 +138,10 @@ export const hookAbi = [
 ];
 
 export const keeperAbi = [
-  { type: "function", name: "shouldRebalance", stateMutability: "view",        inputs: [],                      outputs: [{ type: "bool" }] },
-  { type: "function", name: "triggerRebalance", stateMutability: "nonpayable", inputs: [],                      outputs: []               },
-  { type: "function", name: "halfWidthSpacings", stateMutability: "view",      inputs: [],                      outputs: [{ type: "uint24" }] },
+  { type: "function", name: "shouldRebalance",   stateMutability: "view",        inputs: [], outputs: [{ type: "bool" }] },
+  { type: "function", name: "computeNewRange",   stateMutability: "view",        inputs: [], outputs: [{ name: "newLower", type: "int24" }, { name: "newUpper", type: "int24" }] },
+  { type: "function", name: "triggerRebalance",  stateMutability: "nonpayable", inputs: [], outputs: [] },
+  { type: "function", name: "halfWidthSpacings", stateMutability: "view",        inputs: [], outputs: [{ type: "uint24" }] },
 ];
 
 export const erc20Abi = [
