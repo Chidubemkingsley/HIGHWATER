@@ -4,43 +4,47 @@
   color-scheme: dark;
 
   /* Colours — same ground/ink system, signal is HIGHWATER blue-green */
-  --ground:      #0b0d0e;
+  --ground: #0b0d0e;
   --ground-lift: #121517;
-  --ink:         #edeae4;
-  --muted:       #82888b;
-  --hairline:    #22262a;
+  --ink: #edeae4;
+  --muted: #82888b;
+  --hairline: #22262a;
 
   /* Signal: the high-water mark line, vault health, positive alpha */
-  --signal:     #00e5c3;
+  --signal: #00e5c3;
   --signal-dim: #0a7c6b;
 
   /* Alert: fee charged, curator paid, HWM broken — an event, not a palette */
   --alert: #f5a623;
 
-  /* Typography */
-  --display: var(--font-archivo), "Archivo", system-ui, sans-serif;
-  --body:    var(--font-newsreader), "Newsreader", Georgia, serif;
-  --mono:    var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+  /* Typography — system fonts, self-hosted on Vercel via Google Fonts link tag */
+  --display: "Archivo", system-ui, sans-serif;
+  --body: "Newsreader", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  --t-hero:    clamp(2.4rem, 6.4vw, 5.6rem);
+  --t-hero: clamp(2.4rem, 6.4vw, 5.6rem);
   --t-section: clamp(1.8rem, 4.5vw, 4rem);
-  --t-sub:     clamp(1.2rem, 2.2vw, 2rem);
-  --t-body:    clamp(1rem, 1.05vw, 1.125rem);
-  --t-label:   clamp(0.6875rem, 0.75vw, 0.8125rem);
+  --t-sub: clamp(1.2rem, 2.2vw, 2rem);
+  --t-body: clamp(1rem, 1.05vw, 1.125rem);
+  --t-label: clamp(0.6875rem, 0.75vw, 0.8125rem);
 
   /* Motion */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-io:  cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
 
   /* Layout */
-  --gutter:    clamp(1.25rem, 4vw, 4rem);
+  --gutter: clamp(1.25rem, 4vw, 4rem);
   --stamp-col: clamp(0px, 12vw, 148px);
-  --rule:      1px solid var(--hairline);
+  --rule: 1px solid var(--hairline);
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+}
 
 body {
   margin: 0;
@@ -73,9 +77,19 @@ body::after {
   text-transform: uppercase;
   margin: 0;
 }
-.h-hero    { font-size: var(--t-hero); }
-.h-section { font-size: var(--t-section); letter-spacing: -0.02em; line-height: 1; }
-.h-sub     { font-size: var(--t-sub);     letter-spacing: -0.015em; line-height: 1.1; }
+.h-hero {
+  font-size: var(--t-hero);
+}
+.h-section {
+  font-size: var(--t-section);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.h-sub {
+  font-size: var(--t-sub);
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+}
 
 .mono,
 .label {
@@ -87,7 +101,9 @@ body::after {
   color: var(--muted);
   font-feature-settings: "tnum" 1;
 }
-.keep-case { text-transform: none; }
+.keep-case {
+  text-transform: none;
+}
 
 .num {
   font-family: var(--mono);
@@ -103,19 +119,33 @@ body::after {
   max-width: 36ch;
 }
 
-.dim { color: var(--muted); }
-.sig { color: var(--signal); }
-.alt { color: var(--alert); }
+.dim {
+  color: var(--muted);
+}
+.sig {
+  color: var(--signal);
+}
+.alt {
+  color: var(--alert);
+}
 
-a { color: inherit; text-decoration: none; }
+a {
+  color: inherit;
+  text-decoration: none;
+}
 a.u {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.25em;
   text-decoration-color: var(--hairline);
-  transition: text-decoration-color 0.3s var(--ease-out), color 0.3s var(--ease-out);
+  transition:
+    text-decoration-color 0.3s var(--ease-out),
+    color 0.3s var(--ease-out);
 }
-a.u:hover { text-decoration-color: var(--signal); color: var(--signal); }
+a.u:hover {
+  text-decoration-color: var(--signal);
+  color: var(--signal);
+}
 
 :focus-visible {
   outline: 2px solid var(--signal);
@@ -124,12 +154,18 @@ a.u:hover { text-decoration-color: var(--signal); color: var(--signal); }
 }
 
 .skip {
-  position: absolute; left: -9999px; top: 0;
-  background: var(--signal); color: var(--ground);
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--signal);
+  color: var(--ground);
   padding: 0.75rem 1.25rem;
-  font-family: var(--mono); z-index: 10000;
+  font-family: var(--mono);
+  z-index: 10000;
 }
-.skip:focus { left: 0; }
+.skip:focus {
+  left: 0;
+}
 
 /* Ledger bands */
 .band {
@@ -146,39 +182,66 @@ a.u:hover { text-decoration-color: var(--signal); color: var(--signal); }
   align-self: start;
   height: max-content;
 }
-.band > .bandbody { padding-block: clamp(2.5rem, 6vw, 6rem); min-width: 0; }
+.band > .bandbody {
+  padding-block: clamp(2.5rem, 6vw, 6rem);
+  min-width: 0;
+}
 
 @media (max-width: 780px) {
-  .band { grid-template-columns: 1fr; }
-  .band > .stamp { position: static; padding-top: clamp(2rem, 6vw, 3rem); }
-  .band > .bandbody { padding-top: 1rem; }
+  .band {
+    grid-template-columns: 1fr;
+  }
+  .band > .stamp {
+    position: static;
+    padding-top: clamp(2rem, 6vw, 3rem);
+  }
+  .band > .bandbody {
+    padding-top: 1rem;
+  }
 }
 
 /* Reveal animation */
-.rv { overflow: hidden; display: block; }
+.rv {
+  overflow: hidden;
+  display: block;
+}
 .rv > * {
   display: block;
   transform: translate3d(0, 105%, 0);
   opacity: 0;
   transition:
     transform 0.9s var(--ease-out) var(--rv-delay, 0ms),
-    opacity   0.9s var(--ease-out) var(--rv-delay, 0ms);
+    opacity 0.9s var(--ease-out) var(--rv-delay, 0ms);
 }
-[data-shown] .rv > *, .rv[data-shown] > * { transform: translate3d(0, 0, 0); opacity: 1; }
+[data-shown] .rv > *,
+.rv[data-shown] > * {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+}
 
 .fade {
   opacity: 0;
   transform: translate3d(0, 14px, 0);
   transition:
-    opacity   0.8s var(--ease-out) var(--rv-delay, 0ms),
+    opacity 0.8s var(--ease-out) var(--rv-delay, 0ms),
     transform 0.8s var(--ease-out) var(--rv-delay, 0ms);
 }
-[data-shown] .fade, .fade[data-shown] { opacity: 1; transform: none; }
+[data-shown] .fade,
+.fade[data-shown] {
+  opacity: 1;
+  transform: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
-  .rv > *, .fade { transform: none !important; opacity: 1 !important; }
+  .rv > *,
+  .fade {
+    transform: none !important;
+    opacity: 1 !important;
+  }
 }
