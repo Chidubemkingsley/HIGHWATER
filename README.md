@@ -2,7 +2,9 @@
 
 **Managers don’t get paid for managing. They get paid for beating the LP they replaced.**
 
-Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold ERC-20 vault shares (`HWTR`) while a curator sets the active tick range. When an epoch ends, `settleEpoch` marks the live book against a HODL snapshot of the inventory at the last capital change, using the settlement reference price (the hook’s internal TWAP, with an optional external fallback). The curator earns fee shares only if that mark shows alpha **and** NAV per share clears a high-water mark. Capital entering or leaving mid-epoch is never counted as alpha.
+> Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold ERC-20 vault shares (`HWTR`) while a curator sets the active tick range. When an epoch ends, `settleEpoch` marks the live book against a HODL snapshot of the inventory at the last capital change, using the settlement reference price (the hook’s internal TWAP, with an optional external fallback). The curator earns fee shares only if that mark shows alpha **and** NAV per share clears a high-water mark. Capital entering or leaving mid-epoch is never counted as alpha.
+
+Built for the **UHI11 Hookathon** (theme: *Active Management & Curation *).
 
 [![Uniswap v4](https://img.shields.io/badge/Uniswap-v4%20hook-FF007A.svg?logo=uniswap)](https://docs.uniswap.org/contracts/v4/overview)
 [![Foundry](https://img.shields.io/badge/Built%20with-Foundry-FFDB1C.svg)](https://getfoundry.sh/)
@@ -14,7 +16,7 @@ Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold 
 
 **Badge check (this repo):** hook is `BaseHook` + v4 `PoolManager`; tooling is Foundry; `foundry.toml` pins `solc_version = "0.8.30"`; `forge test` reports **117 passed, 0 failed** with `UNICHAIN_SEPOLIA_RPC_URL` set (the fork test skips loudly without it). The narrower judge filter `--match-contract 'Highwater|PriorArt|DemoScoreboard'` reports **105**; `LICENSE` is MIT.
 
-**Evidence box:** `backtest/` ships a 7-day Unichain mainnet ETH/USDC 5bp swap tape (91,474 swaps across 334 30-min epochs, `2026-11-26` to `2026-12-03`, fetched via the Uniswap v4 subgraph with constant `Pool.liquidity`), an offline re-pricing suite with a 5% pool-liquidity share and a published random-range null, and an interactive browser explorer ([`/explorer`](frontend/app/(site)/explorer/page.js) · [`frontend/public/explorer.html`](frontend/public/explorer.html)). On the default epoch-open-centered range (`±5` spacings), HIGHWATER accrues **1.04 WAD** curator fee on **238.84 WAD** gross positive alpha (`rho = 0.4%`), beating the 30-draw random-range null (**0.33 WAD** mean, **`z = +3.65`**, **30/30** wins) while slightly trailing static full-range LP (**1.11 WAD**, flat 5bp **9107.35 WAD**); see [`backtest/report.txt`](backtest/report.txt). To refresh or fetch true per-swap liquidity via archive RPC, run `GRAPH_API_KEY=<key> python3 backtest/fetch_subgraph.py 7` or `UNICHAIN_RPC_URL=<archive> FETCH_BATCH=10000 python3 backtest/fetch.py 7`; see [`backtest/README.md`](backtest/README.md) for all five provider paths.
+**Evidence box:** `backtest/` ships a 7-day Unichain mainnet ETH/USDC 5bp swap tape (91,474 swaps across 334 30-min epochs, `2026-11-26` to `2026-12-03`, fetched via the Uniswap v4 subgraph with constant `Pool.liquidity`), an offline re-pricing suite with a 5% pool-liquidity share and a published random-range null, and an interactive browser explorer ([`/explorer`](<frontend/app/(site)/explorer/page.js>) · [`frontend/public/explorer.html`](frontend/public/explorer.html)). On the default epoch-open-centered range (`±5` spacings), HIGHWATER accrues **1.04 WAD** curator fee on **238.84 WAD** gross positive alpha (`rho = 0.4%`), beating the 30-draw random-range null (**0.33 WAD** mean, **`z = +3.65`**, **30/30** wins) while slightly trailing static full-range LP (**1.11 WAD**, flat 5bp **9107.35 WAD**); see [`backtest/report.txt`](backtest/report.txt). To refresh or fetch true per-swap liquidity via archive RPC, run `GRAPH_API_KEY=<key> python3 backtest/fetch_subgraph.py 7` or `UNICHAIN_RPC_URL=<archive> FETCH_BATCH=10000 python3 backtest/fetch.py 7`; see [`backtest/README.md`](backtest/README.md) for all five provider paths.
 
 **Honesty box:** unaudited research MVP. All scoreboards below are local Foundry against a test `PoolManager` (plus pure math). No mainnet PnL is claimed.
 
@@ -28,6 +30,7 @@ Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold 
 | Oracle                  | hook-native TWAP; `priceOracle == address(0)` (**no external stub**) |
 
 **Live `/vault` frontend deposit receipts (Unichain Sepolia — 3-tx sequence: `token0` approve, `token1` approve, `hook.deposit`):**
+
 - [`0x1baeb43badcab61ed5c6a1e5342b1816a4615e946c1c13b542113977235daeec`](https://unichain-sepolia.blockscout.com/tx/0x1baeb43badcab61ed5c6a1e5342b1816a4615e946c1c13b542113977235daeec)
 - [`0x7280487f527d67312a7bd45b4870c2708da28e7dbb5dca343a6872a4e8af8435`](https://unichain-sepolia.blockscout.com/tx/0x7280487f527d67312a7bd45b4870c2708da28e7dbb5dca343a6872a4e8af8435)
 - [`0xd5192037880150408b3e15b0d33c4e681ac60344674f7e5bebd5bdce6c190bda`](https://unichain-sepolia.blockscout.com/tx/0xd5192037880150408b3e15b0d33c4e681ac60344674f7e5bebd5bdce6c190bda)
@@ -78,14 +81,14 @@ Anyone  ── settleEpoch ──────────────┘  (after
 
 Hook flags used: `afterInitialize`, `beforeAddLiquidity`, `beforeRemoveLiquidity`, `beforeSwap`. External `modifyLiquidity` reverts unless `sender == address(this)`.
 
-| Module                  | Job                                                                                                                         | Who holds tokens?                                  | What we actually tested        |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------ |
-| `HighwaterHook`         | custody path + shares + range + settle                                                                                      | Hook pulls/pushes via `unlock` + `CurrencySettler` | Integration suites on local PM |
-| `HighwaterKeeper`       | auto-rebalance when tick leaves range                                                                                       | n/a                                                | 12 keeper tests                |
+| Module                  | Job                                                                                                                                                      | Who holds tokens?                                  | What we actually tested           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | --------------------------------- |
+| `HighwaterHook`         | custody path + shares + range + settle                                                                                                                   | Hook pulls/pushes via `unlock` + `CurrencySettler` | Integration suites on local PM    |
+| `HighwaterKeeper`       | auto-rebalance when tick leaves range                                                                                                                    | n/a                                                | 12 keeper tests                   |
 | `HighwaterV4TwapOracle` | optional external fallback — wraps a correlated v4 pool's OZ `V3TruncatedOracleAdapter`; owner-wireable via `setPriceOracle`, not wired on the live demo | n/a                                                | 15 unit/fuzz + 3 hook integration |
-| `HighwaterLib`          | fee + HWM + share math (pure)                                                                                               | n/a                                                | Unit + 1024-run fuzz           |
-| `NavLib`                | mark inventory to WAD numéraire                                                                                             | n/a                                                | Unit + used by hook views      |
-| `PriorArtFeeModels`     | toy AUM / HWM-only fees for comparison                                                                                      | n/a                                                | `PriorArtComparison` tape      |
+| `HighwaterLib`          | fee + HWM + share math (pure)                                                                                                                            | n/a                                                | Unit + 1024-run fuzz              |
+| `NavLib`                | mark inventory to WAD numéraire                                                                                                                          | n/a                                                | Unit + used by hook views         |
+| `PriorArtFeeModels`     | toy AUM / HWM-only fees for comparison                                                                                                                   | n/a                                                | `PriorArtComparison` tape         |
 
 ---
 
@@ -246,20 +249,20 @@ forge test --profile intense --match-contract Highwater -vv
 BASE_RPC_URL=<rpc> forge test --match-contract HighwaterForkSmoke -vv
 ```
 
-| File                                             | Asserts in this repo                                                                                                                                        |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HighwaterLib.t.sol` / `HighwaterLib.fuzz.t.sol` | Fee bounds, HWM monotone, post-dilution mark, dust fee does not ratchet (fuzz runs = 1024 default)                                                          |
-| `PriorArtComparison.t.sol`                       | Same-input fee tape above                                                                                                                                   |
-| `Highwater.t.sol`                                | Deposit, withdraw, rebalance auth, migrate, settle 0 / settle > 0                                                                                           |
-| `HighwaterKeeper.t.sol`                          | shouldRebalance, computeNewRange, triggerRebalance, guards, disabled keeper, admin                                                                          |
-| `HighwaterAudit.t.sol`                           | S2 benchmark refresh after migrateStrategy, S3 keeper range covers tick, S5 withdraw EVM revert, S6 curator recovery                                        |
-| `HighwaterAudit.t.sol` (B-series)                | B1 Bunni-class rounding conservation (1024-run fuzz), B2 DAI vault zero-liquidity idle drain not applicable                                                 |
+| File                                                   | Asserts in this repo                                                                                                                                                                                        |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HighwaterLib.t.sol` / `HighwaterLib.fuzz.t.sol`       | Fee bounds, HWM monotone, post-dilution mark, dust fee does not ratchet (fuzz runs = 1024 default)                                                                                                          |
+| `PriorArtComparison.t.sol`                             | Same-input fee tape above                                                                                                                                                                                   |
+| `Highwater.t.sol`                                      | Deposit, withdraw, rebalance auth, migrate, settle 0 / settle > 0                                                                                                                                           |
+| `HighwaterKeeper.t.sol`                                | shouldRebalance, computeNewRange, triggerRebalance, guards, disabled keeper, admin                                                                                                                          |
+| `HighwaterAudit.t.sol`                                 | S2 benchmark refresh after migrateStrategy, S3 keeper range covers tick, S5 withdraw EVM revert, S6 curator recovery                                                                                        |
+| `HighwaterAudit.t.sol` (B-series)                      | B1 Bunni-class rounding conservation (1024-run fuzz), B2 DAI vault zero-liquidity idle drain not applicable                                                                                                 |
 | `HighwaterV4TwapOracle.t.sol` / `...Integration.t.sol` | Zero/positive/negative mean tick, floor rounding, adapter revert propagation, constructor guards, PoolKey ignored, 1024-run fuzz; hook-level fallback, divergence fail-closed, and internal-TWAP precedence |
-| `HighwaterSwapAlpha.t.sol`                       | Swaps create alpha vs HODL; settle mints curator shares                                                                                                     |
-| `HighwaterSecurity.t.sol`                        | Double-settle, HWM gate, fee/principal idle split, post-dilution HWM on-chain                                                                               |
-| `HighwaterThreatPoCs.t.sol`                      | Out-of-range path settles with fee 0; two-LP withdraw conservation soft check                                                                               |
-| `DemoScoreboard.t.sol`                           | Scripted deposit → rebalance → settle 0 → inject alpha → settle → migrate                                                                                   |
-| `invariant/HighwaterInvariant.t.sol`             | Default **64 runs × 32 depth**; intense profile **256 × 64**                                                                                                |
+| `HighwaterSwapAlpha.t.sol`                             | Swaps create alpha vs HODL; settle mints curator shares                                                                                                                                                     |
+| `HighwaterSecurity.t.sol`                              | Double-settle, HWM gate, fee/principal idle split, post-dilution HWM on-chain                                                                                                                               |
+| `HighwaterThreatPoCs.t.sol`                            | Out-of-range path settles with fee 0; two-LP withdraw conservation soft check                                                                                                                               |
+| `DemoScoreboard.t.sol`                                 | Scripted deposit → rebalance → settle 0 → inject alpha → settle → migrate                                                                                                                                   |
+| `invariant/HighwaterInvariant.t.sol`                   | Default **64 runs × 32 depth**; intense profile **256 × 64**                                                                                                                                                |
 
 More notes: [`docs/demos/local-scoreboard.md`](docs/demos/local-scoreboard.md) · [`docs/THREAT_MAP.md`](docs/THREAT_MAP.md) · [`DEPLOYMENTS.md`](DEPLOYMENTS.md).
 
@@ -267,16 +270,16 @@ More notes: [`docs/demos/local-scoreboard.md`](docs/demos/local-scoreboard.md) �
 
 Re-pricing **91,474** real Uniswap v4 ETH/USDC 5bp swaps on Unichain mainnet (`2026-11-26 11:58:10 UTC` .. `2026-12-03 14:06:24 UTC`, `334` epochs of `0.50 h`, `position_share = 0.05`, subgraph constant `Pool.liquidity = 107698588964217116`):
 
-| Metric / Strategy              | Result                       | Notes                                                       |
-| ------------------------------ | ---------------------------- | ----------------------------------------------------------- |
-| **HIGHWATER curator fee**      | **1.04 WAD**                 | Default `halfwidth = 5` spacings centered on epoch-open tick |
-| Gross positive alpha           | **238.84 WAD**               | Effective capture `rho = 0.4%` (HWM + benchmark gated)      |
-| Static full-range LP fee       | **1.11 WAD**                 | Same HWM fee rule over `[-887272, 887272]` (slightly beats fixed `±5`) |
-| Flat 5bp fee (all volume)      | **9107.35 WAD**              | Unconditional pool volume reference                         |
-| Random-range null (30 draws)   | **0.33 WAD** mean, **z = +3.65** | Beats random null in **30/30** draws (`z > 2`)          |
-| Horizon sensitivity (`2 / 5 / 10`) | **0.82 / 1.04 / 1.11 WAD** | Same tape at 2, 5, and 10 tick spacings                     |
+| Metric / Strategy                  | Result                           | Notes                                                                  |
+| ---------------------------------- | -------------------------------- | ---------------------------------------------------------------------- |
+| **HIGHWATER curator fee**          | **1.04 WAD**                     | Default `halfwidth = 5` spacings centered on epoch-open tick           |
+| Gross positive alpha               | **238.84 WAD**                   | Effective capture `rho = 0.4%` (HWM + benchmark gated)                 |
+| Static full-range LP fee           | **1.11 WAD**                     | Same HWM fee rule over `[-887272, 887272]` (slightly beats fixed `±5`) |
+| Flat 5bp fee (all volume)          | **9107.35 WAD**                  | Unconditional pool volume reference                                    |
+| Random-range null (30 draws)       | **0.33 WAD** mean, **z = +3.65** | Beats random null in **30/30** draws (`z > 2`)                         |
+| Horizon sensitivity (`2 / 5 / 10`) | **0.82 / 1.04 / 1.11 WAD**       | Same tape at 2, 5, and 10 tick spacings                                |
 
-Reproduce offline with `python3 backtest/compare.py`, inspect interactively at `/explorer` ([`frontend/app/(site)/explorer/page.js`](frontend/app/(site)/explorer/page.js) · [`frontend/public/explorer.html`](frontend/public/explorer.html)), or see [`backtest/README.md`](backtest/README.md) for the subgraph liquidity caveat and archive-RPC fetch paths.
+Reproduce offline with `python3 backtest/compare.py`, inspect interactively at `/explorer` ([`frontend/app/(site)/explorer/page.js`](<frontend/app/(site)/explorer/page.js>) · [`frontend/public/explorer.html`](frontend/public/explorer.html)), or see [`backtest/README.md`](backtest/README.md) for the subgraph liquidity caveat and archive-RPC fetch paths.
 
 ---
 
