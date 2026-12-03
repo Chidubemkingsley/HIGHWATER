@@ -178,37 +178,42 @@ function useWallet() {
       alert("No wallet detected. Install MetaMask or Rabby.");
       return;
     }
-    const [acc] = await window.ethereum.request({
-      method: "eth_requestAccounts",
-    });
-    setAddress(acc);
-    const wc = createWalletClient({
-      account: acc,
-      chain: unichainSepolia,
-      transport: custom(window.ethereum),
-    });
-    setWalletClient(wc);
-    // Switch to Unichain Sepolia
     try {
-      await window.ethereum.request({
-        method: "wallet_switchEthereumChain",
-        params: [{ chainId: `0x${CHAIN_ID.toString(16)}` }],
+      const [acc] = await window.ethereum.request({
+        method: "eth_requestAccounts",
       });
-    } catch (e) {
-      if (e.code === 4902) {
+      setAddress(acc);
+      const wc = createWalletClient({
+        account: acc,
+        chain: unichainSepolia,
+        transport: custom(window.ethereum),
+      });
+      setWalletClient(wc);
+      // Switch to Unichain Sepolia
+      try {
         await window.ethereum.request({
-          method: "wallet_addEthereumChain",
-          params: [
-            {
-              chainId: `0x${CHAIN_ID.toString(16)}`,
-              chainName: CHAIN_NAME,
-              rpcUrls: [RPC_URL],
-              nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 },
-              blockExplorerUrls: ["https://sepolia.uniscan.xyz"],
-            },
-          ],
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: `0x${CHAIN_ID.toString(16)}` }],
         });
+      } catch (switchErr) {
+        if (switchErr.code === 4902) {
+          await window.ethereum.request({
+            method: "wallet_addEthereumChain",
+            params: [
+              {
+                chainId: `0x${CHAIN_ID.toString(16)}`,
+                chainName: CHAIN_NAME,
+                rpcUrls: [RPC_URL],
+                nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 },
+                blockExplorerUrls: ["https://sepolia.uniscan.xyz"],
+              },
+            ],
+          });
+        }
       }
+    } catch (e) {
+      console.error("wallet connect error:", e);
+      alert("Connection failed: " + (e.message || String(e)));
     }
   };
 
