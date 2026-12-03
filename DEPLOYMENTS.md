@@ -28,6 +28,7 @@ refreshes it. Settlement can be retried; a failed settle does not roll the epoch
 | **HighwaterKeeper (v8 hook)** | `0xA9aEe7ccA362Be628cfee1d2c5B1800E55580ff8` | `0x…` |
 | Last settlement receipt (internal oracle) | epochId 1, HWM 1.000024e18 | `0x280bfd05c02c7e978b981a81e73daac344c162a639f79e70523e9b7715d84a4a` |
 | Pool (fee 3000, spacing 60) + seed deposit | initialized, supply 2e18 shares, NAV ≈ 1.999e18 | `0xe0d61e2a…` |
+| Live `/vault` frontend deposit (3-tx sequence: approvals + `hook.deposit`) | Unichain Sepolia via web UI | [`0x1baeb43b…`](https://unichain-sepolia.blockscout.com/tx/0x1baeb43badcab61ed5c6a1e5342b1816a4615e946c1c13b542113977235daeec), [`0x7280487f…`](https://unichain-sepolia.blockscout.com/tx/0x7280487f527d67312a7bd45b4870c2708da28e7dbb5dca343a6872a4e8af8435), [`0xd5192037…`](https://unichain-sepolia.blockscout.com/tx/0xd5192037880150408b3e15b0d33c4e681ac60344674f7e5bebd5bdce6c190bda) |
 | Bytecode verification | `HOOK_ADDRESS=0x87d9… python3 tools/verify_deployment.py` → **MATCH** (22,683 B, 39 immutable spans) | — |
 
 ---

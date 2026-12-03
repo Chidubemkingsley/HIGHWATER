@@ -1014,6 +1014,43 @@ export default function VaultPage() {
           )}
         </tbody>
       </table>
+
+      {/* Live frontend deposit receipts */}
+      <div className="section-head" style={{ marginTop: "3rem" }}>
+        <h2>Verified frontend deposit receipts</h2>
+      </div>
+      <table className="ledger">
+        <tbody>
+          {[
+            [
+              "Tx 1 (approve / deposit flow)",
+              "0x1baeb43badcab61ed5c6a1e5342b1816a4615e946c1c13b542113977235daeec",
+            ],
+            [
+              "Tx 2 (approve / deposit flow)",
+              "0x7280487f527d67312a7bd45b4870c2708da28e7dbb5dca343a6872a4e8af8435",
+            ],
+            [
+              "Tx 3 (approve / deposit flow)",
+              "0xd5192037880150408b3e15b0d33c4e681ac60344674f7e5bebd5bdce6c190bda",
+            ],
+          ].map(([label, hash]) => (
+            <tr key={hash}>
+              <td className="ink">{label}</td>
+              <td>
+                <a
+                  className="u"
+                  href={`https://unichain-sepolia.blockscout.com/tx/${hash}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {hash}
+                </a>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

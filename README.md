@@ -25,6 +25,11 @@ Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold 
 | HighwaterKeeper         | `0xA9aEe7ccA362Be628cfee1d2c5B1800E55580ff8`                         |
 | Oracle                  | hook-native TWAP; `priceOracle == address(0)` (**no external stub**) |
 
+**Live `/vault` frontend deposit receipts (Unichain Sepolia — 3-tx sequence: `token0` approve, `token1` approve, `hook.deposit`):**
+- [`0x1baeb43badcab61ed5c6a1e5342b1816a4615e946c1c13b542113977235daeec`](https://unichain-sepolia.blockscout.com/tx/0x1baeb43badcab61ed5c6a1e5342b1816a4615e946c1c13b542113977235daeec)
+- [`0x7280487f527d67312a7bd45b4870c2708da28e7dbb5dca343a6872a4e8af8435`](https://unichain-sepolia.blockscout.com/tx/0x7280487f527d67312a7bd45b4870c2708da28e7dbb5dca343a6872a4e8af8435)
+- [`0xd5192037880150408b3e15b0d33c4e681ac60344674f7e5bebd5bdce6c190bda`](https://unichain-sepolia.blockscout.com/tx/0xd5192037880150408b3e15b0d33c4e681ac60344674f7e5bebd5bdce6c190bda)
+
 Deploy tx: CREATE2 via canonical proxy. The live runtime matches this repo byte-for-byte (`HOOK_ADDRESS=0x87d9… python3 tools/verify_deployment.py` → `MATCH`, 22,683 B, 39 immutable spans masked). Full addresses, tx hashes, pool seed state, and caveats are in [`DEPLOYMENTS.md`](DEPLOYMENTS.md). **This is a testnet demo, not production** — the live hook uses its internal TWAP. The optional external fallback (`HighwaterV4TwapOracle`) is in-tree but not wired (`priceOracle == address(0)`); it is a liveness fallback, not an agreement check. A production ETH/USDC deployment should add a Chainlink adapter plus a freshness/heartbeat guard.
 
 ---
