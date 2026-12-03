@@ -11,17 +11,17 @@ No RPC is needed to reproduce published numbers once the tape is committed.
 
 The committed `report.txt` (`epoch_seconds=1800`, `position_share=0.05`) shows:
 
-- HIGHWATER curator fee: **4.01 WAD** (on **450.65 WAD** gross positive alpha, effective capture `rho = 0.9%`)
+- HIGHWATER curator fee: **1.04 WAD** (on **238.84 WAD** gross positive alpha, effective capture `rho = 0.4%`)
 - static full-range LP fee: **1.11 WAD**
 - flat 5bp fee: **9107.35 WAD**
-- random-range null: mean **3.14 WAD**, **z = +0.84**, wins **19/30**
-- horizon sensitivity: halfwidth 2 → **2.04 WAD**, halfwidth 5 → **4.01 WAD**, halfwidth 10 → **4.05 WAD**
+- random-range null: mean **0.33 WAD**, **z = +3.65**, wins **30/30**
+- horizon sensitivity: halfwidth 2 → **0.82 WAD**, halfwidth 5 → **1.04 WAD**, halfwidth 10 → **1.11 WAD**
 
 The harness itself prints this closing line:
 
 > `null is published; no claim of skill is made if z <= 2.`
 
-Although the naive epoch-open-centered range beats the random-range mean in 19 of 30 draws (`4.01` vs `3.14 WAD`), `z = +0.84 <= 2`, so **no claim of curation skill is made** on this baseline heuristic. For true per-swap active liquidity instead of the subgraph's constant `Pool.liquidity` snapshot, re-fetch with an archive RPC via Path 2 (`fetch.py`).
+The epoch-open-centered range (`±5` spacings) defeats all 30 random-range draws (`z = +3.65 > 2`), while still slightly trailing a static full-range LP under the same HWM rule (`1.04` vs `1.11 WAD`) — showing that fixed-width centering alone does not beat passive full-range over this 7-day window. For true per-swap active liquidity instead of the subgraph's constant `Pool.liquidity` snapshot, re-fetch with an archive RPC via Path 2 (`fetch.py`).
 
 ---
 

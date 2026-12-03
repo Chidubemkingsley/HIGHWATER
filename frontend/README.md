@@ -1,9 +1,11 @@
 # HIGHWATER browser explorer
 
-`public/explorer.html` (mirrored from `explorer.html`) is a dependency-free static
-page that loads `public/explorer-data.bin` and `public/explorer-meta.json`, then
-re-prices every swap in the committed 7-day tape (91,474 swaps) with sliders for
-epoch length, curated half-width, pool-liquidity share and performance fee.
+The interactive backtest explorer lives natively at `/explorer`
+(`app/(site)/explorer/page.js`) and as a dependency-free fallback at
+`public/explorer.html` (mirrored from `explorer.html`). Both load
+`public/explorer-data.bin` and `public/explorer-meta.json`, then re-price every
+swap in the committed 7-day tape (91,474 swaps) with sliders for epoch length,
+curated half-width, pool-liquidity share and performance fee.
 
 Serve over HTTP (it fetches JSON/bin, so `file://` will not work):
 

@@ -14,6 +14,7 @@ export default function SiteLayout({ children }) {
         <nav aria-label="Primary">
           <Link className="u" href="/mechanism">Mechanism</Link>
           <Link className="u" href="/evidence">Evidence</Link>
+          <Link className="u" href="/explorer">Explorer</Link>
           <Link className="u cta" href="/vault">Open vault</Link>
         </nav>
       </header>

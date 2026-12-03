@@ -54,7 +54,7 @@ def emit(*args):
 
 
 def tick_sqrt(tick):
-    return math.exp(tick * math.log(1.0001)) * Q96
+    return math.exp(tick * math.log(1.0001) / 2.0) * Q96
 
 
 def amounts_for_liquidity(sqrt_p, sqrt_a, sqrt_b, liq):

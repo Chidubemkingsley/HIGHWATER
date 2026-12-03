@@ -12,7 +12,7 @@ Uniswap v4 hook for **UHI11 — Active Management & Curation**. Depositors hold 
 
 **Badge check (this repo):** hook is `BaseHook` + v4 `PoolManager`; tooling is Foundry; `foundry.toml` pins `solc_version = "0.8.30"`; `forge test` reports **117 passed, 0 failed** with `UNICHAIN_SEPOLIA_RPC_URL` set (the fork test skips loudly without it). The narrower judge filter `--match-contract 'Highwater|PriorArt|DemoScoreboard'` reports **105**; `LICENSE` is MIT.
 
-**Evidence box:** `backtest/` ships a 7-day Unichain mainnet ETH/USDC 5bp swap tape (91,474 swaps across 334 30-min epochs, `2026-11-26` to `2026-12-03`, fetched via the Uniswap v4 subgraph with constant `Pool.liquidity`), an offline re-pricing suite with a 5% pool-liquidity share and a published random-range null, and a browser explorer generated from the same model ([`frontend/explorer.html`](frontend/explorer.html)). On the default epoch-open-centered range, HIGHWATER accrues **4.01 WAD** curator fee on **450.65 WAD** gross positive alpha (`rho = 0.9%`) vs **3.14 WAD** null mean (`z = +0.84`, wins `19/30`, static full-range LP `1.11 WAD`, flat 5bp `9107.35 WAD`). Because `z <= 2`, **no claim of curation skill is made**; see [`backtest/report.txt`](backtest/report.txt). To refresh or fetch true per-swap liquidity via archive RPC, run `GRAPH_API_KEY=<key> python3 backtest/fetch_subgraph.py 7` or `UNICHAIN_RPC_URL=<archive> FETCH_BATCH=10000 python3 backtest/fetch.py 7`; see [`backtest/README.md`](backtest/README.md) for all five provider paths.
+**Evidence box:** `backtest/` ships a 7-day Unichain mainnet ETH/USDC 5bp swap tape (91,474 swaps across 334 30-min epochs, `2026-11-26` to `2026-12-03`, fetched via the Uniswap v4 subgraph with constant `Pool.liquidity`), an offline re-pricing suite with a 5% pool-liquidity share and a published random-range null, and an interactive browser explorer ([`/explorer`](frontend/app/(site)/explorer/page.js) · [`frontend/public/explorer.html`](frontend/public/explorer.html)). On the default epoch-open-centered range (`±5` spacings), HIGHWATER accrues **1.04 WAD** curator fee on **238.84 WAD** gross positive alpha (`rho = 0.4%`), beating the 30-draw random-range null (**0.33 WAD** mean, **`z = +3.65`**, **30/30** wins) while slightly trailing static full-range LP (**1.11 WAD**, flat 5bp **9107.35 WAD**); see [`backtest/report.txt`](backtest/report.txt). To refresh or fetch true per-swap liquidity via archive RPC, run `GRAPH_API_KEY=<key> python3 backtest/fetch_subgraph.py 7` or `UNICHAIN_RPC_URL=<archive> FETCH_BATCH=10000 python3 backtest/fetch.py 7`; see [`backtest/README.md`](backtest/README.md) for all five provider paths.
 
 **Honesty box:** unaudited research MVP. All scoreboards below are local Foundry against a test `PoolManager` (plus pure math). No mainnet PnL is claimed.
 
@@ -262,14 +262,14 @@ Re-pricing **91,474** real Uniswap v4 ETH/USDC 5bp swaps on Unichain mainnet (`2
 
 | Metric / Strategy              | Result                       | Notes                                                       |
 | ------------------------------ | ---------------------------- | ----------------------------------------------------------- |
-| **HIGHWATER curator fee**      | **4.01 WAD**                 | Default `halfwidth = 5` spacings centered on epoch-open tick |
-| Gross positive alpha           | **450.65 WAD**               | Effective capture `rho = 0.9%` (HWM + benchmark gated)      |
-| Static full-range LP fee       | **1.11 WAD**                 | Same HWM fee rule over `[-887272, 887272]`                  |
+| **HIGHWATER curator fee**      | **1.04 WAD**                 | Default `halfwidth = 5` spacings centered on epoch-open tick |
+| Gross positive alpha           | **238.84 WAD**               | Effective capture `rho = 0.4%` (HWM + benchmark gated)      |
+| Static full-range LP fee       | **1.11 WAD**                 | Same HWM fee rule over `[-887272, 887272]` (slightly beats fixed `±5`) |
 | Flat 5bp fee (all volume)      | **9107.35 WAD**              | Unconditional pool volume reference                         |
-| Random-range null (30 draws)   | **3.14 WAD** mean, **z = +0.84** | Beats null in **19/30** draws; **no claim of skill (`z <= 2`)** |
-| Horizon sensitivity (`2 / 5 / 10`) | **2.04 / 4.01 / 4.05 WAD** | Same tape at 2, 5, and 10 tick spacings                     |
+| Random-range null (30 draws)   | **0.33 WAD** mean, **z = +3.65** | Beats random null in **30/30** draws (`z > 2`)          |
+| Horizon sensitivity (`2 / 5 / 10`) | **0.82 / 1.04 / 1.11 WAD** | Same tape at 2, 5, and 10 tick spacings                     |
 
-Reproduce offline with `python3 backtest/compare.py`, inspect interactively via [`frontend/public/explorer.html`](frontend/public/explorer.html), or see [`backtest/README.md`](backtest/README.md) for the subgraph liquidity caveat and archive-RPC fetch paths.
+Reproduce offline with `python3 backtest/compare.py`, inspect interactively at `/explorer` ([`frontend/app/(site)/explorer/page.js`](frontend/app/(site)/explorer/page.js) · [`frontend/public/explorer.html`](frontend/public/explorer.html)), or see [`backtest/README.md`](backtest/README.md) for the subgraph liquidity caveat and archive-RPC fetch paths.
 
 ---
 

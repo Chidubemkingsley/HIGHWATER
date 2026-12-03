@@ -16,7 +16,7 @@
 const STRIDE=9, Q96=2**96;
 let meta, data;
 const $=id=>document.getElementById(id);
-function sqrtAtTick(t){return Math.exp(t*Math.log(1.0001))*Q96}
+function sqrtAtTick(t){return Math.exp(t*Math.log(1.0001)/2)*Q96}
 function price(s){return (s/Q96)**2}
 function amounts(sp,sa,sb,liq){[sa,sb]=sa<sb?[sa,sb]:[sb,sa];if(sp<=sa)return[liq*Q96*(sb-sa)/sb/sa,0];if(sp<sb)return[liq*Q96*(sb-sp)/sb/sp,liq*(sp-sa)/Q96];return[0,liq*(sb-sa)/Q96]}
 function nav(a0,a1,sp){return (a0*price(sp)+a1)*1e12}
@@ -36,13 +36,13 @@ function recompute(){
   let j=i; while(j<meta.n && data[j*STRIDE+5]<startTs+epoch)j++;
   if(j-first>=2){
    const sl=sqrtAtTick(lo), sh=sqrtAtTick(hi), sp0=startSqrt, sp1=data[(j-1)*STRIDE+8]*Q96;
-   const liq=data[first*STRIDE+3]*share, [b0,b1]=amounts(sp0,sl,sh,liq);
+   const liq=(()=>{for(let k=first;k<j;k++){if(data[k*STRIDE+3]>0)return data[k*STRIDE+3]*share;}return 0;})(), [b0,b1]=amounts(sp0,sl,sh,liq);
    let idle=0;
    for(let k=first;k<j;k++){
     const o=k*STRIDE, tick=data[o+2];
     if(tick<lo||tick>hi)continue;
-    const usd=data[o], liqR=data[o+3];
-    idle+=usd*data[o+1]*Math.min(1,liqR>0?liq/liqR:0)*1e12;
+    const liqR=data[o+3], t0=data[o+4]>0.5, inp=t0?Math.abs(data[o+6]):Math.abs(data[o+7]), p=t0?price(data[o+8]*Q96):1;
+    idle+=inp*data[o+1]*p*Math.min(1,liqR>0?liq/liqR:0)*1e12;
    }
    const [a0,a1]=amounts(sp1,sl,sh,liq);
    const strat=nav(a0,a1,sp1)+idle, bench=nav(b0,b1,sp1), alpha=Math.max(0,strat-bench);

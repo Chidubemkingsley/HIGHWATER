@@ -1,13 +1,13 @@
 config: epoch_seconds=1800, position_share=0.05
 window: 1795694290..1796306784
 tape: 91474 swaps, 334 epochs of 0.50h
-HIGHWATER curator fee: 4.01 WAD
-gross positive alpha:  450.65 WAD
-rho (fee / alpha):     0.9%
+HIGHWATER curator fee: 1.04 WAD
+gross positive alpha:  238.84 WAD
+rho (fee / alpha):     0.4%
 static full-range LP fee: 1.11 WAD
 flat 5bp fee:             9107.35 WAD
-random-range null: mean 3.14 WAD, z +0.84, wins 19/30
+random-range null: mean 0.33 WAD, z +3.65, wins 30/30
 null is published; no claim of skill is made if z <= 2.
-halfwidth 2 spacings: 2.04 WAD
-halfwidth 5 spacings: 4.01 WAD
-halfwidth 10 spacings: 4.05 WAD
+halfwidth 2 spacings: 0.82 WAD
+halfwidth 5 spacings: 1.04 WAD
+halfwidth 10 spacings: 1.11 WAD

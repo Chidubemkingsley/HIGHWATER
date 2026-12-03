@@ -12,6 +12,7 @@ export default function AppLayout({ children }) {
         <nav aria-label="App nav">
           <Link className="u" href="/mechanism">Mechanism</Link>
           <Link className="u" href="/evidence">Evidence</Link>
+          <Link className="u" href="/explorer">Explorer</Link>
         </nav>
       </header>
       <main id="main" className="appmain">{children}</main>

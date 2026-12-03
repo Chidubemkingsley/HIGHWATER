@@ -1,3 +1,4 @@
+import Link from "next/link";
 import "../site.css";
 
 export const metadata = {
@@ -33,7 +34,7 @@ export default function Evidence() {
         <div className="stamp label">Current tape</div>
         <div className="bandbody">
           <h2 className="display h-sub" style={{ marginBottom: "1rem" }}>
-            7-day Unichain tape — honest null verdict
+            7-day Unichain tape — beats random null, trails static full-range
           </h2>
           <p style={{ color: "var(--muted)", maxWidth: "60ch" }}>
             The committed tape holds 91,474 real Unichain mainnet ETH/USDC 5bp
@@ -43,11 +44,13 @@ export default function Evidence() {
             <code style={{ fontFamily: "var(--mono)", fontSize: "0.9em" }}>
               Pool.liquidity
             </code>
-            . On the default epoch-open-centered range, HIGHWATER accrues 4.01
-            WAD curator fee on 450.65 WAD gross positive alpha (0.9% effective
-            capture). It beats the random-range null mean (3.14 WAD) in 19 of
-            30 draws, but z = +0.84 ≤ 2 — so no claim of curation skill is made
-            on this baseline heuristic.
+            . On the default epoch-open-centered range (±5 spacings), HIGHWATER
+            accrues 1.04 WAD curator fee on 238.84 WAD gross positive alpha
+            (0.4% effective capture). That defeats the 30-draw random-range null
+            (0.33 WAD mean, z = +3.65, wins 30/30), but still slightly trails a
+            static full-range LP under the same HWM rule (1.11 WAD) — showing
+            that naive fixed-width centering alone is not enough to outperform
+            full-range liquidity.
           </p>
           <div
             style={{
@@ -62,11 +65,11 @@ export default function Evidence() {
             {[
               ["Swaps", "91,474"],
               ["Window", "7.09 days (334 epochs)"],
-              ["Curator fee", "4.01 WAD"],
-              ["Gross alpha", "450.65 WAD"],
-              ["Capture (rho)", "0.9%"],
-              ["Null z", "+0.84 (19/30)"],
-              ["Verdict", "no claim (z ≤ 2)"],
+              ["Curator fee", "1.04 WAD"],
+              ["Gross alpha", "238.84 WAD"],
+              ["Capture (rho)", "0.4%"],
+              ["Null z", "+3.65 (30/30)"],
+              ["vs Full-range", "1.04 vs 1.11 WAD"],
             ].map(([k, v]) => (
               <div
                 key={k}
@@ -96,12 +99,12 @@ export default function Evidence() {
             }}
           >
             {[
-              ["HIGHWATER (hw = 5)", "4.01 WAD"],
+              ["HIGHWATER (hw = 5)", "1.04 WAD"],
               ["Static full-range LP", "1.11 WAD"],
-              ["Random-range null mean", "3.14 WAD"],
+              ["Random-range null mean", "0.33 WAD"],
               ["Flat 5bp on all volume", "9,107.35 WAD"],
-              ["Halfwidth 2 spacings", "2.04 WAD"],
-              ["Halfwidth 10 spacings", "4.05 WAD"],
+              ["Halfwidth 2 spacings", "0.82 WAD"],
+              ["Halfwidth 10 spacings", "1.11 WAD"],
             ].map(([k, v]) => (
               <div
                 key={k}
@@ -131,9 +134,9 @@ export default function Evidence() {
               107698588964217116
             </code>
             ) scaled by 5%. You can also{" "}
-            <a className="u" href="/explorer.html">
-              re-price all 91,474 swaps in the browser explorer
-            </a>
+            <Link className="u" href="/explorer">
+              re-price all 91,474 swaps in the interactive explorer
+            </Link>
             .
           </p>
         </div>

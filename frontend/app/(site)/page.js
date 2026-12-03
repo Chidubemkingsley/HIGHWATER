@@ -129,6 +129,11 @@ export default function Landing() {
               v="Backtest numbers, the null, and what we don't claim."
             />
             <Card
+              href="/explorer"
+              k="Explorer"
+              v="Re-price 91,474 Unichain swaps with your own range parameters."
+            />
+            <Card
               href="/vault"
               k="Open vault"
               v="Deposit, withdraw, or settle on the live hook."
