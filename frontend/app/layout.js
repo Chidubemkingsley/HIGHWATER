@@ -1,7 +1,7 @@
 import "./globals.css";
 
 export const metadata = {
-  metadataBase: new URL("https://highwater-mu.vercel.app/"),
+  metadataBase: new URL("https://high-water-delta.vercel.app/"),
   title: {
     default: "HIGHWATER — managers get paid for beating the LP they replaced",
     template: "%s — HIGHWATER",
