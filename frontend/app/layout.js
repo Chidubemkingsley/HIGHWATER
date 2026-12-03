@@ -13,8 +13,10 @@ export const metadata = {
     description:
       "Every managed LP product charges whether the manager beat a do-nothing LP or not. HIGHWATER settles the question after the epoch ends.",
     type: "website",
+    images: [{ url: "/logo.jpg", width: 1024, height: 1024, alt: "HIGHWATER logo" }],
   },
-  twitter: { card: "summary_large_image" },
+  icons: { icon: "/logo.jpg" },
+  twitter: { card: "summary_large_image", images: ["/logo.jpg"] },
 };
 
 export const viewport = {

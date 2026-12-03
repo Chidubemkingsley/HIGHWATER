@@ -41,6 +41,17 @@ export default function Landing() {
     <>
       <section className="hero" data-reveal>
         <div className="hero-stamp">
+          <img
+            src="/logo.jpg"
+            alt="HIGHWATER mark"
+            width={72}
+            height={72}
+            style={{
+              display: "block",
+              border: "var(--rule)",
+              marginBottom: "1rem",
+            }}
+          />
           <HwmWidget />
         </div>
         <div className="hero-body">
