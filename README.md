@@ -256,6 +256,21 @@ BASE_RPC_URL=<rpc> forge test --match-contract HighwaterForkSmoke -vv
 
 More notes: [`docs/demos/local-scoreboard.md`](docs/demos/local-scoreboard.md) · [`docs/THREAT_MAP.md`](docs/THREAT_MAP.md) · [`DEPLOYMENTS.md`](DEPLOYMENTS.md).
 
+### Offline evidence (7-day Unichain tape)
+
+Re-pricing **91,474** real Uniswap v4 ETH/USDC 5bp swaps on Unichain mainnet (`2026-11-26 11:58:10 UTC` .. `2026-12-03 14:06:24 UTC`, `334` epochs of `0.50 h`, `position_share = 0.05`, subgraph constant `Pool.liquidity = 107698588964217116`):
+
+| Metric / Strategy              | Result                       | Notes                                                       |
+| ------------------------------ | ---------------------------- | ----------------------------------------------------------- |
+| **HIGHWATER curator fee**      | **4.01 WAD**                 | Default `halfwidth = 5` spacings centered on epoch-open tick |
+| Gross positive alpha           | **450.65 WAD**               | Effective capture `rho = 0.9%` (HWM + benchmark gated)      |
+| Static full-range LP fee       | **1.11 WAD**                 | Same HWM fee rule over `[-887272, 887272]`                  |
+| Flat 5bp fee (all volume)      | **9107.35 WAD**              | Unconditional pool volume reference                         |
+| Random-range null (30 draws)   | **3.14 WAD** mean, **z = +0.84** | Beats null in **19/30** draws; **no claim of skill (`z <= 2`)** |
+| Horizon sensitivity (`2 / 5 / 10`) | **2.04 / 4.01 / 4.05 WAD** | Same tape at 2, 5, and 10 tick spacings                     |
+
+Reproduce offline with `python3 backtest/compare.py`, inspect interactively via [`frontend/public/explorer.html`](frontend/public/explorer.html), or see [`backtest/README.md`](backtest/README.md) for the subgraph liquidity caveat and archive-RPC fetch paths.
+
 ---
 
 ## Deploy (local)
