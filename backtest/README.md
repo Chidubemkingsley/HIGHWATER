@@ -7,21 +7,21 @@ No RPC is needed to reproduce published numbers once the tape is committed.
 
 ## Status
 
-**Current committed tape: 1,844 swaps from two ~1-hour windows (2026-11-26 and
-2026-11-30, 96 h apart) — smoke tape only.** The windows came from separate
-public-RPC fetches; the public endpoint caps `eth_getLogs` at ~100 blocks, so it
-cannot span 7 continuous days. This is not an evidence-grade dataset. The
-harness itself prints this closing line:
+**Current committed tape: 91,474 swaps across 7.09 continuous days (`2026-11-26 11:58:10 UTC` .. `2026-12-03 14:06:24 UTC`, timestamps `1795694290..1796306784`, 334 epochs of 0.50 h)** from the Uniswap v4 ETH/USDC 5bp pool on Unichain mainnet, fetched via `fetch_subgraph.py 7` using constant `Pool.liquidity = 107698588964217116` (see liquidity caveat below).
+
+The committed `report.txt` (`epoch_seconds=1800`, `position_share=0.05`) shows:
+
+- HIGHWATER curator fee: **4.01 WAD** (on **450.65 WAD** gross positive alpha, effective capture `rho = 0.9%`)
+- static full-range LP fee: **1.11 WAD**
+- flat 5bp fee: **9107.35 WAD**
+- random-range null: mean **3.14 WAD**, **z = +0.84**, wins **19/30**
+- horizon sensitivity: halfwidth 2 → **2.04 WAD**, halfwidth 5 → **4.01 WAD**, halfwidth 10 → **4.05 WAD**
+
+The harness itself prints this closing line:
 
 > `null is published; no claim of skill is made if z <= 2.`
 
-The committed `report.txt` currently shows:
-
-- curator fee = 0.00 WAD (not enough epochs to establish a signal)
-- random-range null z = -1.12 (does not beat chance)
-
-These numbers are correct — but they reflect too little data, not a broken model.
-A 7-day tape with ~50,000+ swaps is needed.
+Although the naive epoch-open-centered range beats the random-range mean in 19 of 30 draws (`4.01` vs `3.14 WAD`), `z = +0.84 <= 2`, so **no claim of curation skill is made** on this baseline heuristic. For true per-swap active liquidity instead of the subgraph's constant `Pool.liquidity` snapshot, re-fetch with an archive RPC via Path 2 (`fetch.py`).
 
 ---
 

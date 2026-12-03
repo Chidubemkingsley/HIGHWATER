@@ -60,7 +60,7 @@ SUBGRAPH_ID = "EoCvJ5tyMLMJcTnLQwWpjAtPdn74PcrZgzfcT5bYxNBH"
 # API key env var. The gateway currently rejects unauthenticated requests with
 # `auth error: missing authorization header`.
 # https://thegraph.com/docs/en/querying/querying-the-graph/
-_API_KEY = os.environ.get("GRAPH_API_KEY", "")
+_API_KEY = os.environ.get("GRAPH_API_KEY", "").strip()
 
 if not _API_KEY:
     sys.exit(
@@ -92,9 +92,9 @@ RETRY_BACKOFF = [2, 4, 8, 16, 32, 64]
 # Fields match the v4 subgraph schema documented at:
 #   https://developers.uniswap.org/docs/ecosystem/subgraphs/concepts/v4/queries
 QUERY = """
-query Swaps($poolId: String!, $afterId: String!, $first: Int!) {
+query Swaps($poolId: String!, $cutoffTs: BigInt!, $afterId: String!, $first: Int!) {
   swaps(
-    where: { pool: $poolId, id_gt: $afterId }
+    where: { pool: $poolId, timestamp_gte: $cutoffTs, id_gt: $afterId }
     orderBy: id
     orderDirection: asc
     first: $first
@@ -143,7 +143,12 @@ def graphql(query: str, variables: dict, retries: int = 7) -> dict:
             req = urllib.request.Request(
                 SUBGRAPH_URL,
                 data=payload,
-                headers={"Content-Type": "application/json", "Accept": "application/json"},
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    # Cloudflare in front of gateway.thegraph.com rejects Python-urllib's default User-Agent with HTTP 403.
+                    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                },
             )
             with urllib.request.urlopen(req, timeout=30) as resp:
                 body = json.loads(resp.read())
@@ -158,9 +163,17 @@ def graphql(query: str, variables: dict, retries: int = 7) -> dict:
             return body["data"]
         except urllib.error.HTTPError as exc:
             if exc.code in (401, 403):
-                raise SystemExit(
-                    f"ERROR: The Graph returned HTTP {exc.code}. Check GRAPH_API_KEY."
-                ) from exc
+                detail = ""
+                try:
+                    detail = exc.read().decode("utf-8", errors="replace").strip()
+                    if _API_KEY:
+                        detail = detail.replace(_API_KEY, "<REDACTED>")
+                except Exception:
+                    detail = ""
+                msg = f"ERROR: The Graph returned HTTP {exc.code}. Check GRAPH_API_KEY."
+                if detail:
+                    msg += f"\n  {detail[:300]}"
+                raise SystemExit(msg) from exc
             if exc.code == 429 and attempt < retries - 1:
                 wait = RETRY_BACKOFF[min(attempt, len(RETRY_BACKOFF) - 1)]
                 print(f"  rate-limited (429), waiting {wait}s …", flush=True)
@@ -176,6 +189,17 @@ def graphql(query: str, variables: dict, retries: int = 7) -> dict:
     raise RuntimeError("exhausted retries")
 
 
+def is_valid_gzip(path: str) -> bool:
+    """Return True iff path exists and is a complete, readable gzip stream."""
+    try:
+        with gzip.open(path, "rb") as fh:
+            while fh.read(65536):
+                pass
+        return True
+    except (OSError, EOFError):
+        return False
+
+
 def utc_now_ts() -> int:
     import calendar, time as _time
     return int(calendar.timegm(_time.gmtime()))
@@ -189,11 +213,14 @@ def main() -> None:
     after_id = ""
     saved_state = {}
     if os.path.exists(STATE):
-        saved_state = json.load(open(STATE))
+        with open(STATE) as state_fh:
+            saved_state = json.load(state_fh)
         saved_cutoff = saved_state.get("cutoff_ts", 0)
         # Restart if the cutoff moved more than 1 day earlier (new fetch window).
         if cutoff_ts >= saved_cutoff - 86_400:
             after_id = saved_state.get("last_id", "")
+            if after_id and saved_cutoff:
+                cutoff_ts = int(saved_cutoff)
 
     # The Swap entity has no liquidity field. Use the pool's current in-range
     # liquidity as a constant, and refuse to write a zero-liquidity tape.
@@ -215,79 +242,81 @@ def main() -> None:
         print("pool liquidity changed since the last run; restarting tape", flush=True)
         after_id = ""
 
-    # Without a tape on disk there is nothing to append to; restart from the start.
-    if after_id and not os.path.exists(OUT):
-        print("tape file missing; restarting from the first swap", flush=True)
+    # Without a complete tape on disk there is nothing to append to; restart cleanly.
+    if after_id and (not os.path.exists(OUT) or not is_valid_gzip(OUT)):
+        print("tape file missing or truncated; restarting from the first swap", flush=True)
         after_id = ""
 
     mode = "at" if (os.path.exists(OUT) and after_id) else "wt"
     fh = gzip.open(OUT, mode, encoding="utf-8")
-    if mode == "wt":
-        fh.write("block,txIndex,logIndex,sender,amount0,amount1,"
-                 "sqrtPriceX96,liquidity,tick,fee,timestamp\n")
-
     total = 0
-    while True:
-        data = graphql(QUERY, {
-            "poolId": POOL_ID,
-            "afterId": after_id,
-            "first": PAGE_SIZE,
-        })
-        swaps = data.get("swaps", [])
-        if not swaps:
-            break
+    try:
+        if mode == "wt":
+            fh.write("block,txIndex,logIndex,sender,amount0,amount1,"
+                     "sqrtPriceX96,liquidity,tick,fee,timestamp\n")
 
-        kept = 0
-        for s in swaps:
-            ts = int(s["timestamp"])
-            if ts < cutoff_ts:
-                # Still advancing the cursor past old records.
+        while True:
+            data = graphql(QUERY, {
+                "poolId": POOL_ID,
+                "cutoffTs": str(cutoff_ts),
+                "afterId": after_id,
+                "first": PAGE_SIZE,
+            })
+            swaps = data.get("swaps", [])
+            if not swaps:
+                break
+
+            kept = 0
+            for s in swaps:
+                ts = int(s["timestamp"])
+                if ts < cutoff_ts:
+                    after_id = s["id"]
+                    continue
+
+                block = int(s["transaction"]["blockNumber"])
+                log_index = int(s.get("logIndex", 0))
+                # The subgraph doesn't expose txIndex directly; use 0 as a placeholder.
+                # logIndex is globally monotonic within a block, so compare.py's
+                # (block, txIndex, logIndex) order still preserves execution order.
+                tx_index = 0
+                sender = s["sender"]
+                # amount0/amount1 are signed decimal strings (positive = in, negative = out).
+                # Parse exactly; float conversion loses wei-level precision.
+                amount0 = parse_units(s["amount0"], 18)  # WETH
+                amount1 = parse_units(s["amount1"], 6)   # USDC
+                sqrt_price = int(s["sqrtPriceX96"])
+                # No per-swap liquidity exists in the subgraph. Use the pool's current
+                # in-range liquidity as a constant; compare.py scales it by POSITION_SHARE.
+                liquidity = pool_liquidity
+                tick = int(s["tick"])
+                fee = 500  # 5bp pool — constant for this pool
+
+                fh.write(
+                    f"{block},{tx_index},{log_index},{sender},"
+                    f"{amount0},{amount1},{sqrt_price},{liquidity},"
+                    f"{tick},{fee},{ts}\n"
+                )
                 after_id = s["id"]
-                continue
+                kept += 1
 
-            block = int(s["transaction"]["blockNumber"])
-            log_index = int(s.get("logIndex", 0))
-            # The subgraph doesn't expose txIndex directly; use 0 as a placeholder.
-            # logIndex is globally monotonic within a block, so compare.py's
-            # (block, txIndex, logIndex) order still preserves execution order.
-            tx_index = 0
-            sender = s["sender"]
-            # amount0/amount1 are signed decimal strings (positive = in, negative = out).
-            # Parse exactly; float conversion loses wei-level precision.
-            amount0 = parse_units(s["amount0"], 18)  # WETH
-            amount1 = parse_units(s["amount1"], 6)   # USDC
-            sqrt_price = int(s["sqrtPriceX96"])
-            # No per-swap liquidity exists in the subgraph. Use the pool's current
-            # in-range liquidity as a constant; compare.py scales it by POSITION_SHARE.
-            liquidity = pool_liquidity
-            tick = int(s["tick"])
-            fee = 500  # 5bp pool — constant for this pool
+            total += kept
+            print(f"  page: {len(swaps)} swaps fetched, {kept} in window, "
+                  f"{total} total so far (cursor: {after_id})", flush=True)
 
-            fh.write(
-                f"{block},{tx_index},{log_index},{sender},"
-                f"{amount0},{amount1},{sqrt_price},{liquidity},"
-                f"{tick},{fee},{ts}\n"
-            )
-            after_id = s["id"]
-            kept += 1
+            with open(STATE, "w") as state_fh:
+                json.dump(
+                    {"last_id": after_id, "cutoff_ts": cutoff_ts, "pool_liquidity": pool_liquidity},
+                    state_fh,
+                )
 
-        total += kept
-        print(f"  page: {len(swaps)} swaps fetched, {kept} in window, "
-              f"{total} total so far (cursor: {after_id})", flush=True)
+            if len(swaps) < PAGE_SIZE:
+                # Last page.
+                break
 
-        json.dump(
-            {"last_id": after_id, "cutoff_ts": cutoff_ts, "pool_liquidity": pool_liquidity},
-            open(STATE, "w"),
-        )
-
-        if len(swaps) < PAGE_SIZE:
-            # Last page.
-            break
-
-        # Polite delay to avoid hammering the gateway.
-        time.sleep(0.5)
-
-    fh.close()
+            # Polite delay to avoid hammering the gateway.
+            time.sleep(0.1)
+    finally:
+        fh.close()
     print(f"\nDone. {total} swaps written to {OUT}", flush=True)
     if total < 1000:
         print(

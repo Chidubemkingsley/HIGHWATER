@@ -1,15 +1,15 @@
 {
-  "swaps": 1844,
-  "epochs": 5,
+  "swaps": 91474,
+  "epochs": 334,
   "epoch_seconds": 1800,
-  "curator_fee_wad": 0.0,
-  "alpha_wad": 7.912826951624827,
-  "null_mean_wad": 0.14623155416815867,
-  "null_z": -1.1204414798281888,
-  "null_wins": 0,
-  "static_full_range_wad": 0.0,
-  "flat_5bp_wad": 160.53829761844156,
+  "curator_fee_wad": 4.00905612562063,
+  "alpha_wad": 450.65310740806973,
+  "null_mean_wad": 3.144245654391122,
+  "null_z": 0.8361154813058999,
+  "null_wins": 19,
+  "static_full_range_wad": 1.1115871263132744,
+  "flat_5bp_wad": 9107.347482834415,
   "position_share": 0.05,
-  "window_start": 1795705444,
-  "window_end": 1796059519
+  "window_start": 1795694290,
+  "window_end": 1796306784
 }

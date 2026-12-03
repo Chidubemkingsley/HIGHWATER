@@ -33,15 +33,21 @@ export default function Evidence() {
         <div className="stamp label">Current tape</div>
         <div className="bandbody">
           <h2 className="display h-sub" style={{ marginBottom: "1rem" }}>
-            Smoke tape — not evidence of skill
+            7-day Unichain tape — honest null verdict
           </h2>
           <p style={{ color: "var(--muted)", maxWidth: "60ch" }}>
-            The committed tape is 1,844 real Unichain ETH/USDC swaps from two
-            ~1-hour windows 96 hours apart. This is too small to draw
-            conclusions: the curator fee is 0.00 WAD and the random-range null
-            z-score is -1.12 — the strategy does not beat chance on this tape.
-            We publish it anyway because the model and the null methodology are
-            correct; a 7-day archive tape is the next step.
+            The committed tape holds 91,474 real Unichain mainnet ETH/USDC 5bp
+            swaps across 7.09 continuous days (2026-11-26 to 2026-12-03, 334
+            epochs of 30 minutes), fetched via the Uniswap v4 subgraph with
+            constant{" "}
+            <code style={{ fontFamily: "var(--mono)", fontSize: "0.9em" }}>
+              Pool.liquidity
+            </code>
+            . On the default epoch-open-centered range, HIGHWATER accrues 4.01
+            WAD curator fee on 450.65 WAD gross positive alpha (0.9% effective
+            capture). It beats the random-range null mean (3.14 WAD) in 19 of
+            30 draws, but z = +0.84 ≤ 2 — so no claim of curation skill is made
+            on this baseline heuristic.
           </p>
           <div
             style={{
@@ -54,11 +60,13 @@ export default function Evidence() {
             }}
           >
             {[
-              ["Swaps", "1,844"],
-              ["Window", "~1 hr (smoke)"],
-              ["Curator fee", "0.00 WAD"],
-              ["Null z", "-1.12"],
-              ["Verdict", "no claim"],
+              ["Swaps", "91,474"],
+              ["Window", "7.09 days (334 epochs)"],
+              ["Curator fee", "4.01 WAD"],
+              ["Gross alpha", "450.65 WAD"],
+              ["Capture (rho)", "0.9%"],
+              ["Null z", "+0.84 (19/30)"],
+              ["Verdict", "no claim (z ≤ 2)"],
             ].map(([k, v]) => (
               <div
                 key={k}
@@ -76,6 +84,58 @@ export default function Evidence() {
               </div>
             ))}
           </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(14rem, 1fr))",
+              gap: "1px",
+              background: "var(--hairline)",
+              border: "var(--rule)",
+              marginTop: "1rem",
+            }}
+          >
+            {[
+              ["HIGHWATER (hw = 5)", "4.01 WAD"],
+              ["Static full-range LP", "1.11 WAD"],
+              ["Random-range null mean", "3.14 WAD"],
+              ["Flat 5bp on all volume", "9,107.35 WAD"],
+              ["Halfwidth 2 spacings", "2.04 WAD"],
+              ["Halfwidth 10 spacings", "4.05 WAD"],
+            ].map(([k, v]) => (
+              <div
+                key={k}
+                style={{ background: "var(--ground)", padding: "1rem 1.25rem" }}
+              >
+                <div className="label" style={{ marginBottom: "0.3rem" }}>
+                  {k}
+                </div>
+                <div
+                  className="num"
+                  style={{ fontSize: "1rem", color: "var(--ink)" }}
+                >
+                  {v}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <p style={{ color: "var(--muted)", marginTop: "1.25rem", maxWidth: "60ch" }}>
+            Subgraph caveat: the v4 subgraph{" "}
+            <code style={{ fontFamily: "var(--mono)", fontSize: "0.9em" }}>
+              Swap
+            </code>{" "}
+            entity omits per-swap liquidity, so the tape uses the pool&apos;s
+            in-range snapshot (
+            <code style={{ fontFamily: "var(--mono)", fontSize: "0.9em" }}>
+              107698588964217116
+            </code>
+            ) scaled by 5%. You can also{" "}
+            <a className="u" href="/explorer.html">
+              re-price all 91,474 swaps in the browser explorer
+            </a>
+            .
+          </p>
         </div>
       </section>
 

@@ -184,6 +184,7 @@ def main():
         emit("empty tape")
         return
     hwm = HWM_START
+    hwm_full = HWM_START
     total_fee = total_alpha = 0.0
     full_fee = flat_fee = 0.0
     for ep in eps:
@@ -191,7 +192,8 @@ def main():
         fee, hwm, alpha = run_epoch(ep, center, 5, hwm)
         total_fee += fee
         total_alpha += alpha
-        full_fee += run_epoch(ep, center, 5, HWM_START, full_range=True)[0]
+        ff, hwm_full, _ = run_epoch(ep, center, 5, hwm_full, full_range=True)
+        full_fee += ff
         for r in ep:
             inp_is_token0 = r["a0"] < 0
             fee_raw = (abs(r["a0"]) if inp_is_token0 else abs(r["a1"])) * 5 / 10_000
